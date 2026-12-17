@@ -10,9 +10,9 @@ import '../catalogue/paged_controller.dart';
 import '../core/material.dart';
 import '../models/media.dart';
 import '../library/personal_models.dart';
-import 'artwork.dart';
 import 'catalogue_widgets.dart';
 import 'design_system.dart';
+import 'viewing_status.dart';
 import 'graph_widgets.dart';
 import 'media_sections.dart';
 import 'personal_actions.dart';
@@ -583,14 +583,7 @@ class _FilmRow extends StatelessWidget {
             vertical: 7,
             horizontal: 12,
           ),
-          leading: SizedBox(
-            width: 35,
-            height: 50,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(5),
-              child: CineArt(path: item.posterPath),
-            ),
-          ),
+          leading: StatusThumbnail(media: item),
           title: Text(
             item.title,
             style: Theme.of(context).textTheme.titleMedium,

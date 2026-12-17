@@ -16,11 +16,13 @@ CineVault brings cinema discovery, an interconnected movie and TV catalogue, and
 - Get explainable recommendations and upcoming picks from your library and TMDB relationships. Review viewing time, activity, genres, languages, countries, favorite people, and milestones.
 - Keep the personal library locally in Hive. Export a JSON backup or a CSV, or merge a backup into an existing library. On Web, a previously loaded app shell is needed for offline access when the site itself is unavailable.
 
-## Viewing status
+## My Library and viewing status
 
-Choose **Want to Watch** (bookmark), **Watched** (thumbs up), **Liked It** (heart), or **Loved It** (double heart) from a featured title, its details, or the Watchlist editor. The last three each count as one watched title. A movie and a TV show with the same TMDB ID count separately. Repeat diary entries and episode marks have their own statistics.
+Tap a movie or TV poster to open details. To change its viewing status, tap its badge or press and hold the poster. On desktop, hover to reveal the menu, right-click, or focus the card and press Shift+F10. Unmarked posters have no permanent badge.
 
-Choose **Unmarked** to clear the status. A plain bookmark disappears from the Watchlist. Titles with a rating, note, review, or watched date remain available under Unmarked so you can still edit those details. Favorites and list membership are independent.
+**Want to Watch** (bookmark) and **Watched** are separate shelves. The Watched shelf includes **Watched** (thumbs up), **Liked It** (heart), and **Loved It** (double heart). Choose **All** for the combined total or filter to one reaction. A movie and a TV show with the same TMDB ID count separately. Repeat diary entries and episode marks have their own statistics.
+
+Search, filter by media type, sort, or switch between grid and list on either shelf. Open a title’s options menu to edit its rating, notes, review and date. **Unmarked** clears the status and removes a plain bookmark. Titles with saved details remain accessible on an Unmarked shelf. Favorites and custom lists are independent.
 
 Older Watching and Plan to Watch entries open as Want to Watch. Continue watching uses saved TV episode progress. CineVault reads existing Hive records and JSON backups in place, keeps the original CSV export columns, and uses JSON for full restores.
 

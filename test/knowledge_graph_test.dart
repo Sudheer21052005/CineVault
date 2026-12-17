@@ -12,6 +12,7 @@ import 'package:cinevault/core/performance.dart';
 import 'package:cinevault/library/library_repository.dart';
 import 'package:cinevault/providers/watchlist_provider.dart';
 import 'package:cinevault/ui/media_sections.dart';
+import 'package:cinevault/ui/viewing_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -120,6 +121,64 @@ const _filmography = {
 };
 
 void main() {
+  for (final width in [1440.0, 390.0]) {
+    testWidgets(
+      'Known for, Filmography and Related share poster status at $width',
+      (tester) async {
+        final harness = _Harness();
+        await harness.mount(tester, '/person/525', size: Size(width, 844));
+        final poster = find.byWidgetPredicate(
+          (widget) => widget is StatusPoster && widget.media.id == 155,
+        );
+        Future<void> reveal() async {
+          await tester.scrollUntilVisible(
+            poster,
+            235,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> change(String current, String next) async {
+          final badge = find
+              .byTooltip('Change status for The Dark Knight · $current')
+              .first;
+          await tester.ensureVisible(badge);
+          await tester.pumpAndSettle();
+          await tester.tap(badge);
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(MenuItemButton, next));
+          await tester.pumpAndSettle();
+        }
+
+        await reveal();
+        await tester.longPress(poster);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(MenuItemButton, 'Watched'));
+        await tester.pumpAndSettle();
+        await tester.binding.handlePushRoute('/person/525/filmography');
+        await tester.pumpAndSettle();
+        await reveal();
+        await change('Watched', 'Liked It');
+        await _tap(tester, width < 600 ? 'Grid' : 'List');
+        await reveal();
+        await change('Liked It', 'Loved It');
+
+        await tester.binding.handlePushRoute('/movie/27205');
+        await tester.pumpAndSettle();
+        await _tap(tester, 'Related');
+        await reveal();
+        await change('Loved It', 'Want to Watch');
+        await tester.tap(poster);
+        await tester.pumpAndSettle();
+        expect(
+          find.byTooltip('Viewing status for The Dark Knight · Want to Watch'),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
   test('aggregate and combined credits preserve all jobs, characters and credit IDs', () {
     final cast = readCredits(_aggregate['cast'], _aggregate['crew'])!;
     expect(cast.single.person.ref, (kind: EntityKind.person, id: 10));

@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/material.dart';
 import '../models/media.dart';
 import '../models/watchlist_item.dart';
 import '../providers/watchlist_provider.dart';
+import 'artwork.dart';
 import 'design_system.dart';
 
 extension WatchStatusPresentation on WatchStatus {
@@ -89,20 +91,7 @@ class ViewingStatusSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MenuAnchor(
-    menuChildren: [
-      for (final status in WatchStatus.values)
-        Semantics(
-          selected: value == status,
-          child: MenuItemButton(
-            onPressed: () => onChanged?.call(status),
-            leadingIcon: ExcludeSemantics(child: ViewingStatusIcon(status)),
-            trailingIcon: status == value
-                ? const Icon(Icons.check_rounded, color: blue)
-                : null,
-            child: Text(status.label),
-          ),
-        ),
-    ],
+    menuChildren: _options(value, onChanged),
     builder: (context, controller, _) {
       final label = 'Viewing status for $title · ${value.label}';
       final icon = ExcludeSemantics(child: ViewingStatusIcon(value));
@@ -147,9 +136,50 @@ class ViewingStatusSelector extends StatelessWidget {
   );
 }
 
-/// Subscribe only to the requested movie or series, even on dense surfaces.
-class LibraryTitleAction extends StatelessWidget {
-  const LibraryTitleAction({
+List<Widget> _options(
+  WatchStatus value,
+  ValueChanged<WatchStatus>? onChanged,
+) => [
+  for (final status in WatchStatus.values)
+    Semantics(
+      selected: value == status,
+      child: MenuItemButton(
+        onPressed: () => onChanged?.call(status),
+        leadingIcon: ExcludeSemantics(child: ViewingStatusIcon(status)),
+        trailingIcon: status == value
+            ? const Icon(Icons.check_rounded, color: blue)
+            : null,
+        child: Text(status.label),
+      ),
+    ),
+];
+
+WatchStatus? _watchStatus(BuildContext context, Media media) =>
+    context.select<WatchlistProvider, WatchStatus?>(
+      (library) =>
+          library.initialized ? library.statusOf(media.id, media.type) : null,
+    );
+
+Future<void> _change(
+  BuildContext context,
+  Media media,
+  WatchStatus status,
+) async {
+  try {
+    await context.read<WatchlistProvider>().setStatus(media, status);
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to save viewing status. Please retry.'),
+        ),
+      );
+    }
+  }
+}
+
+class TitleStatusSelector extends StatelessWidget {
+  const TitleStatusSelector({
     required this.media,
     this.compact = false,
     super.key,
@@ -159,32 +189,158 @@ class LibraryTitleAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (ready, status) = context
-        .select<WatchlistProvider, (bool, WatchStatus)>(
-          (library) =>
-              (library.initialized, library.statusOf(media.id, media.type)),
-        );
+    final status = _watchStatus(context, media);
     return ViewingStatusSelector(
       title: media.title,
-      value: status,
+      value: status ?? WatchStatus.unmarked,
       compact: compact,
-      onChanged: !ready
+      onChanged: status == null
           ? null
-          : (next) async {
-              try {
-                await context.read<WatchlistProvider>().setStatus(media, next);
-              } catch (_) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Unable to save viewing status. Please retry.',
-                      ),
-                    ),
-                  );
-                }
-              }
-            },
+          : (next) => _change(context, media, next),
     );
   }
+}
+
+/// Keep the badge outside the artwork Hero and the detail button's semantics.
+/// The card owns the ordinary tap. Long press and secondary click open the menu.
+class StatusPoster extends StatefulWidget {
+  const StatusPoster({
+    required this.media,
+    required this.child,
+    this.small = false,
+    this.focusableCard = false,
+    super.key,
+  });
+  final Media media;
+  final Widget child;
+  final bool small;
+  final bool focusableCard;
+
+  @override
+  State<StatusPoster> createState() => _StatusPosterState();
+}
+
+class _StatusPosterState extends State<StatusPoster> {
+  final _menu = MenuController();
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = widget.media;
+    final status = _watchStatus(context, media);
+    final marked = status != null && status != WatchStatus.unmarked;
+    final small = widget.small;
+    void open([Offset? position]) {
+      if (status != null) _menu.open(position: position ?? const Offset(8, 42));
+    }
+
+    return MenuAnchor(
+      controller: _menu,
+      consumeOutsideTap: true,
+      menuChildren: status == null
+          ? const []
+          : _options(status, (next) => _change(context, media, next)),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.contextMenu): open,
+          const SingleActivator(LogicalKeyboardKey.f10, shift: true): open,
+        },
+        child: Focus(
+          // A thumbnail inside a ListTile has no focusable child of its own.
+          skipTraversal: widget.focusableCard || marked || status == null,
+          onFocusChange: (focused) => setState(() => _focus = focused),
+          child: MouseRegion(
+            onEnter: (_) => setState(() => _hover = true),
+            onExit: (_) => setState(() => _hover = false),
+            child: Stack(
+              fit: StackFit.passthrough,
+              children: [
+                Semantics(
+                  onLongPressHint: status == null
+                      ? null
+                      : 'change viewing status for ${media.title}',
+                  onLongPress: status == null ? null : open,
+                  child: GestureDetector(
+                    excludeFromSemantics: true,
+                    behavior: HitTestBehavior.translucent,
+                    onLongPressStart: status == null
+                        ? null
+                        : (event) => open(event.localPosition),
+                    onSecondaryTapUp: status == null
+                        ? null
+                        : (event) => open(event.localPosition),
+                    child: widget.child,
+                  ),
+                ),
+                if (status != null && (marked || _hover || _focus))
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: IconButton(
+                      tooltip:
+                          'Change status for ${media.title} · ${status.label}',
+                      padding: EdgeInsets.zero,
+                      constraints: BoxConstraints.tightFor(
+                        width: small ? 40 : 48,
+                        height: small ? 40 : 48,
+                      ),
+                      onPressed: () => open(
+                        Offset(
+                          context.size!.width - (small ? 40 : 48),
+                          small ? 38 : 46,
+                        ),
+                      ),
+                      icon: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: canvas.withValues(alpha: .9),
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: SizedBox.square(
+                          dimension: small ? 26 : 33,
+                          child: Center(
+                            child: marked
+                                ? ExcludeSemantics(
+                                    child: ViewingStatusIcon(
+                                      status,
+                                      size: small ? 16 : 20,
+                                    ),
+                                  )
+                                : Icon(
+                                    Icons.more_horiz_rounded,
+                                    size: small ? 18 : 22,
+                                    color: ink,
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class StatusThumbnail extends StatelessWidget {
+  const StatusThumbnail({required this.media, super.key});
+  final Media media;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 48,
+    height: 56,
+    child: StatusPoster(
+      media: media,
+      small: true,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: CineArt(path: media.posterPath),
+      ),
+    ),
+  );
 }

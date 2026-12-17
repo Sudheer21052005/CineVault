@@ -434,12 +434,16 @@ class _DetailBillboard extends StatelessWidget {
   Widget _poster(BuildContext context, double width) => SizedBox(
     width: width,
     height: width * 1.5,
-    child: sharedArt(
-      context,
-      heroTag,
-      ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: CineArt(path: media.posterPath),
+    child: StatusPoster(
+      media: media,
+      small: width < 100,
+      child: sharedArt(
+        context,
+        heroTag,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: CineArt(path: media.posterPath),
+        ),
       ),
     ),
   );
@@ -506,7 +510,7 @@ class _DetailBillboard extends StatelessWidget {
       ),
       if (!compact) ...[
         const SizedBox(height: 15),
-        LibraryTitleAction(media: media),
+        TitleStatusSelector(media: media),
       ],
     ],
   );
@@ -555,7 +559,7 @@ class _DetailBillboard extends StatelessWidget {
                         runSpacing: 7,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          LibraryTitleAction(media: media),
+                          TitleStatusSelector(media: media),
                           ?compactActions,
                         ],
                       ),

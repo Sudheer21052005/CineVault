@@ -11,6 +11,9 @@ import 'package:cinevault/providers/watchlist_provider.dart';
 import 'package:cinevault/ui/design_system.dart';
 import 'package:cinevault/ui/viewing_status.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kSecondaryMouseButton;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:provider/provider.dart';
 
 import 'support/memory_library_store.dart';
@@ -179,7 +182,7 @@ void main() {
             body: Center(
               child: SizedBox(
                 width: 260,
-                child: LibraryTitleAction(media: movie),
+                child: TitleStatusSelector(media: movie),
               ),
             ),
           ),
@@ -197,6 +200,61 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'unmarked posters support a keyboard menu, hover and secondary click',
+    (tester) async {
+      await openLibrary();
+      var opened = false;
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: library,
+          child: MaterialApp(
+            theme: cineTheme(),
+            home: Scaffold(
+              body: Center(
+                child: StatusPoster(
+                  media: series,
+                  focusableCard: true,
+                  child: InkWell(
+                    onTap: () => opened = true,
+                    child: const SizedBox(width: 160, height: 240),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final poster = find.byType(StatusPoster);
+      expect(find.byType(IconButton), findsNothing);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: tester.getCenter(poster));
+      await tester.pumpAndSettle();
+      expect(
+        find.byTooltip('Change status for Series · Unmarked'),
+        findsOneWidget,
+      );
+      await tester.tap(
+        poster,
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(MenuItemButton), findsNWidgets(5));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await mouse.removePointer();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Liked It'));
+      await tester.pumpAndSettle();
+      expect(library.statusOf(8, 'tv'), WatchStatus.likedIt);
+      expect(opened, isFalse);
+    },
+  );
+
   testWidgets('two selectors reflect committed changes and keep TV separate', (
     tester,
   ) async {
@@ -209,9 +267,9 @@ void main() {
           home: const Scaffold(
             body: Column(
               children: [
-                LibraryTitleAction(media: movie),
-                LibraryTitleAction(media: movie, compact: true),
-                LibraryTitleAction(media: series),
+                TitleStatusSelector(media: movie),
+                TitleStatusSelector(media: movie, compact: true),
+                TitleStatusSelector(media: series),
               ],
             ),
           ),

@@ -6,8 +6,10 @@ import 'package:cinevault/core/material.dart';
 import 'package:cinevault/core/network/tmdb_transport.dart';
 import 'package:cinevault/core/performance.dart';
 import 'package:cinevault/library/library_repository.dart';
+import 'package:cinevault/library/personal_library.dart';
 import 'package:cinevault/models/watchlist_item.dart';
 import 'package:cinevault/providers/watchlist_provider.dart';
+import 'package:cinevault/ui/catalogue_widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:http/testing.dart';
@@ -16,6 +18,175 @@ import 'support/memory_library_store.dart';
 import 'support/tmdb_fixture.dart';
 
 void main() {
+  for (final width in [1440.0, 390.0]) {
+    testWidgets('My Library opens personal tools and statistics at $width', (
+      tester,
+    ) async {
+      final personal = PersonalLibrary(_EmptyPersonalStore());
+      addTearDown(personal.dispose);
+      await _mount(tester, personal: personal);
+      tester.view.physicalSize = Size(width, 844);
+      await tester.binding.handlePushRoute('/library/watchlist');
+      await tester.pumpAndSettle();
+      for (final (label, marker) in [
+        ('Diary', 'Your diary is empty.'),
+        ('Lists', 'Create a list'),
+        ('TV progress', 'No episode progress yet.'),
+      ]) {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(find.text(marker), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.widgetWithText(TextButton, 'Statistics'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your library and viewing activity.'), findsOneWidget);
+    });
+
+    testWidgets(
+      'Home, Discover and Search share interactive badges at $width',
+      (tester) async {
+        final store = MemoryLibraryStore();
+        await _mount(tester, store: store);
+        tester.view.physicalSize = Size(width, 844);
+        await tester.pumpAndSettle();
+
+        final card = find.byWidgetPredicate(
+          (widget) =>
+              widget is PosterCard &&
+              widget.media.id == 27205 &&
+              (widget.heroTag.startsWith('feed-trending-') ||
+                  widget.heroTag.startsWith('search-')),
+        );
+        Future<void> revealCard() async {
+          await tester.scrollUntilVisible(
+            card,
+            240,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await revealCard();
+        expect(
+          find.byTooltip('Change status for Inception · Unmarked'),
+          findsNothing,
+        );
+        await tester.longPress(card);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(MenuItemButton, 'Want to Watch'));
+        await tester.pumpAndSettle();
+        expect(store.titles['movie-27205']?.status, WatchStatus.wantToWatch);
+
+        await tester.binding.handlePushRoute('/discover');
+        await tester.pumpAndSettle();
+        await revealCard();
+        await tester.tap(
+          find.descendant(
+            of: card,
+            matching: find.byTooltip(
+              'Change status for Inception · Want to Watch',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(MenuItemButton, 'Loved It'));
+        await tester.pumpAndSettle();
+        expect(store.titles['movie-27205']?.status, WatchStatus.lovedIt);
+
+        await tester.binding.handlePushRoute('/search?q=Inception&scope=movie');
+        await tester.pumpAndSettle();
+        expect(
+          find.byTooltip('Change status for Inception · Loved It'),
+          findsOneWidget,
+        );
+        await tester.tap(card);
+        await tester.pumpAndSettle();
+        expect(
+          find.byTooltip('Viewing status for Inception · Loved It'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Library shelves, reactions, search, sort and views at $width',
+      (tester) async {
+        final store = MemoryLibraryStore();
+        for (final (index, (type, title, status)) in [
+          ('movie', 'Arrival', WatchStatus.wantToWatch),
+          ('movie', 'Inception', WatchStatus.lovedIt),
+          ('movie', 'Gravity', WatchStatus.watched),
+          ('tv', 'Dark', WatchStatus.likedIt),
+          ('tv', 'Saved notes', WatchStatus.unmarked),
+        ].indexed) {
+          final item = WatchlistItem(
+            id: index + 1,
+            type: type,
+            title: title,
+            status: status,
+            notes: 'Notes',
+          );
+          store.titles[item.key] = item;
+        }
+        await _mount(tester, store: store);
+        tester.view.physicalSize = Size(width, 844);
+        await tester.binding.handlePushRoute('/library/watchlist');
+        await tester.pumpAndSettle();
+        Future<void> tap(Finder target) async {
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+
+        expect(find.text('Arrival'), findsOneWidget);
+        await tap(find.text('Watched'));
+        expect(find.text('Movies · 2'), findsOneWidget);
+        expect(find.text('TV shows · 1'), findsOneWidget);
+        await tap(find.widgetWithText(ChoiceChip, 'Watched'));
+        expect(find.text('Gravity'), findsOneWidget);
+        expect(find.text('Dark'), findsNothing);
+        await tap(find.widgetWithText(ChoiceChip, 'All'));
+        await tap(find.text('TV shows · 1'));
+        expect(find.text('Dark'), findsOneWidget);
+        expect(find.text('Inception'), findsNothing);
+        await tap(find.text('All media'));
+        await tap(find.byTooltip('List view'));
+        await tap(find.byTooltip('Sort by Recently added'));
+        await tap(
+          find.ancestor(
+            of: find.text('Title A–Z'),
+            matching: find.bySubtype<CheckedPopupMenuItem>(),
+          ),
+        );
+        expect(find.byTooltip('Sort by Title A–Z'), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.text('Dark')).dy,
+          lessThan(tester.getTopLeft(find.text('Gravity')).dy),
+        );
+        await tester.enterText(find.byType(TextField), 'ince');
+        await tester.pumpAndSettle();
+        expect(find.text('Inception'), findsOneWidget);
+        expect(find.text('Gravity'), findsNothing);
+        await tap(find.byTooltip('Change status for Inception · Loved It'));
+        await tap(find.widgetWithText(MenuItemButton, 'Want to Watch'));
+        expect(find.text('Inception'), findsNothing);
+        await tap(find.byTooltip('Clear library search'));
+        await tap(find.text('Unmarked'));
+        expect(find.text('Saved notes'), findsOneWidget);
+        await tap(find.text('Want to Watch'));
+        await tap(find.byTooltip('Grid view'));
+        expect(
+          find.byTooltip('Change status for Inception · Want to Watch'),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
   testWidgets('detail selection and watchlist edits share the same status', (
     tester,
   ) async {
@@ -31,6 +202,8 @@ void main() {
     await tester.binding.handlePushRoute('/library/watchlist');
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Liked It'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Options for Inception'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
@@ -179,13 +352,14 @@ void main() {
         find.text('Search the TMDB catalogue to find your next story.'),
         findsOneWidget,
       );
-      await tester.tap(find.text('Watchlist').first);
+      await tester.tap(find.text('My Library').first);
       await tester.pumpAndSettle();
       expect(find.text('Unable to open your local watchlist.'), findsOneWidget);
       store.failOpen = false;
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
-      expect(find.text('0 saved titles'), findsOneWidget);
+      expect(find.text('Movies · 0'), findsOneWidget);
+      expect(find.text('TV shows · 0'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -264,9 +438,17 @@ void main() {
   });
 }
 
+class _EmptyPersonalStore implements PersonalStore {
+  @override
+  Future<String?> read() async => null;
+  @override
+  Future<void> write(String snapshot) async {}
+}
+
 Future<({TmdbFixture tmdb, List<PerfSample> events})> _mount(
   WidgetTester tester, {
   MemoryLibraryStore? store,
+  PersonalLibrary? personal,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(1440, 900);
@@ -290,6 +472,7 @@ Future<({TmdbFixture tmdb, List<PerfSample> events})> _mount(
     CineVaultApp(
       catalogue: CatalogueRepository(transport),
       watchlist: provider,
+      personal: personal,
       performance: performance,
       startupWatch: Stopwatch()..start(),
     ),

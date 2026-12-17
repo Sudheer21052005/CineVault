@@ -18,6 +18,7 @@ import 'artwork.dart';
 import 'design_system.dart';
 import 'graph_widgets.dart';
 import 'personal_actions.dart';
+import 'viewing_status.dart';
 
 const personalViews = {
   PersonalView.diary: 'Diary',
@@ -283,22 +284,25 @@ class PersonalTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         isThreeLine: false,
-        leading: SizedBox(
-          width: 36,
-          height: 50,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: CineArt(
-              path: title.image,
-              kind: switch (title.route) {
-                TitleRoute(ref: (kind: EntityKind.person, id: _)) =>
-                  ArtworkKind.profile,
-                EpisodeRoute() => ArtworkKind.still,
-                _ => ArtworkKind.poster,
-              },
+        leading: switch (_titleMedia(title)) {
+          final media? => StatusThumbnail(media: media),
+          null => SizedBox(
+            width: 36,
+            height: 50,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: CineArt(
+                path: title.image,
+                kind: switch (title.route) {
+                  TitleRoute(ref: (kind: EntityKind.person, id: _)) =>
+                    ArtworkKind.profile,
+                  EpisodeRoute() => ArtworkKind.still,
+                  _ => ArtworkKind.poster,
+                },
+              ),
             ),
           ),
-        ),
+        },
         title: Text(title.name),
         subtitle: subtitle == null
             ? null
@@ -310,25 +314,26 @@ class PersonalTile extends StatelessWidget {
   );
 }
 
+Media? _titleMedia(PersonalTitle title) => switch (title.route) {
+  TitleRoute(ref: (kind: final kind, id: final id))
+      when kind == EntityKind.movie || kind == EntityKind.tv =>
+    Media(
+      id: id,
+      type: kind.name,
+      title: title.name,
+      posterPath: title.image,
+      runtime: title.minutes,
+      releaseDate: title.date,
+      genres: title.genres,
+      genreIds: title.genreIds,
+    ),
+  _ => null,
+};
+
 void openPersonalTitle(BuildContext context, PersonalTitle title) {
-  final route = title.route;
-  final summary = switch (route) {
-    TitleRoute(ref: (kind: final kind, id: final id))
-        when kind == EntityKind.movie || kind == EntityKind.tv =>
-      Media(
-        id: id,
-        type: kind.name,
-        title: title.name,
-        posterPath: title.image,
-        runtime: title.minutes,
-        releaseDate: title.date,
-        genres: title.genres,
-        genreIds: title.genreIds,
-      ),
-    _ => null,
-  };
-  CineNavigation.of(context)
-      .open(context, route, summary: summary, label: title.name);
+  CineNavigation.of(
+    context,
+  ).open(context, title.route, summary: _titleMedia(title), label: title.name);
 }
 
 class _ListPanel extends StatelessWidget {
@@ -356,7 +361,7 @@ class _ListPanel extends StatelessWidget {
               ),
               TextButton(
                 onPressed: () => _chooseSaved(context),
-                child: const Text('Add from Watchlist'),
+                child: const Text('Add from My Library'),
               ),
               TextButton(
                 onPressed: () async {

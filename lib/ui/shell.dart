@@ -51,7 +51,7 @@ class _MainShellState extends State<MainShell> {
                         AppTab.search => SearchPage(
                           location: widget.searchRoute,
                         ),
-                        AppTab.watchlist => const WatchlistPage(),
+                        AppTab.watchlist => const MyLibraryPage(),
                         AppTab.stats => const StatisticsPage(),
                       }
                     : const SizedBox.shrink(),
@@ -183,7 +183,7 @@ const _now = (
 );
 const _watchlist = (
   tab: AppTab.watchlist,
-  label: 'Watchlist',
+  label: 'My Library',
   icon: Icons.bookmark_border_rounded,
 );
 const _stats = (
@@ -199,7 +199,7 @@ String _section(AppTab tab) => switch (tab) {
   AppTab.tv => 'Discover / TV Shows',
   AppTab.nowPlaying => 'Discover / Now Playing',
   AppTab.search => 'Search',
-  AppTab.watchlist => 'Library / Watchlist',
+  AppTab.watchlist => 'My Library',
   AppTab.stats => 'Library / Statistics',
 };
 

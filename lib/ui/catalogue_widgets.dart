@@ -12,6 +12,7 @@ import '../core/network/tmdb_transport.dart';
 import '../models/media.dart';
 import 'artwork.dart';
 import 'design_system.dart';
+import 'viewing_status.dart';
 
 String catalogueError(Object? error) => error is TmdbException
     ? error.toString()
@@ -55,116 +56,120 @@ class _PosterCardState extends State<PosterCard> {
         '${media.title} $year'
         '${media.rating > 0 ? ' · ${media.rating.toStringAsFixed(1)} ★' : ''}'
         '${creditRole == null ? '' : ' · $creditRole'}';
-    return Semantics(
-      label: label,
-      button: true,
-      onTap: open,
-      excludeSemantics: true,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(13),
-        child: InkWell(
+    return StatusPoster(
+      media: media,
+      focusableCard: true,
+      child: Semantics(
+        label: label,
+        button: true,
+        onTap: open,
+        excludeSemantics: true,
+        child: Material(
+          color: Colors.transparent,
           borderRadius: BorderRadius.circular(13),
-          onTap: open,
-          onHover: (value) => setState(() => hover = value),
-          onFocusChange: (value) => setState(() => focus = value),
-          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AspectRatio(
-                aspectRatio: 2 / 3,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(13),
-                      child: sharedArt(
-                        context,
-                        widget.heroTag,
-                        CineArt(path: media.posterPath),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(13),
+            onTap: open,
+            onHover: (value) => setState(() => hover = value),
+            onFocusChange: (value) => setState(() => focus = value),
+            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AspectRatio(
+                  aspectRatio: 2 / 3,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(13),
+                        child: sharedArt(
+                          context,
+                          widget.heroTag,
+                          CineArt(path: media.posterPath),
+                        ),
+                      ),
+                      if (!media.isMovie)
+                        const Positioned(
+                          left: 8,
+                          top: 8,
+                          child: _ContentBadge('TV'),
+                        ),
+                      IgnorePointer(
+                        child: AnimatedContainer(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 140),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: focus
+                                  ? blue
+                                  : hover
+                                  ? const Color(0xFF9CAFCB)
+                                  : Colors.white12,
+                              width: focus ? 2.5 : 1,
+                            ),
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: titleHeight,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: Text(
+                      media.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: titleStyle.copyWith(
+                        color: hover || focus ? blue : ink,
                       ),
                     ),
-                    if (!media.isMovie)
-                      const Positioned(
-                        left: 8,
-                        top: 8,
-                        child: _ContentBadge('TV'),
-                      ),
-                    IgnorePointer(
-                      child: AnimatedContainer(
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 140),
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: focus
-                                ? blue
-                                : hover
-                                ? const Color(0xFF9CAFCB)
-                                : Colors.white12,
-                            width: focus ? 2.5 : 1,
-                          ),
-                          borderRadius: BorderRadius.circular(13),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        year,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: muted,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
+                    if (media.rating > 0)
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: CineScore(media.rating),
+                        ),
+                      ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: titleHeight,
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: Text(
-                    media.title,
+                if (creditRole != null) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    creditRole,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: titleStyle.copyWith(
-                      color: hover || focus ? blue : ink,
+                    style: const TextStyle(
+                      color: muted,
+                      fontSize: 12,
+                      height: 1.3,
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 3),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      year,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  if (media.rating > 0)
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: CineScore(media.rating),
-                      ),
-                    ),
                 ],
-              ),
-              if (creditRole != null) ...[
-                const SizedBox(height: 5),
-                Text(
-                  creditRole,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: muted,
-                    fontSize: 12,
-                    height: 1.3,
-                  ),
-                ),
               ],
-            ],
+            ),
           ),
         ),
       ),

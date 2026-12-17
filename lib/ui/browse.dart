@@ -520,7 +520,7 @@ class _FeatureFrame extends StatelessWidget {
                           ),
                           label: const Text('View details'),
                         ),
-                        LibraryTitleAction(media: media, compact: compact),
+                        TitleStatusSelector(media: media, compact: compact),
                       ],
                     ),
                   ],
@@ -625,7 +625,7 @@ class _BrowseSpotlightState extends State<_BrowseSpotlight> {
           items.where((item) => item.backdropPath != null).firstOrNull ??
           items.firstOrNull;
       final path = media?.backdropPath;
-      return Material(
+      final spotlight = Material(
         color: surface,
         clipBehavior: Clip.antiAlias,
         borderRadius: BorderRadius.circular(16),
@@ -689,6 +689,9 @@ class _BrowseSpotlightState extends State<_BrowseSpotlight> {
           ),
         ),
       );
+      return media == null
+          ? spotlight
+          : StatusPoster(media: media, focusableCard: true, child: spotlight);
     },
   );
 }
