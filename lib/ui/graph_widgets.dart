@@ -7,6 +7,7 @@ import '../catalogue/entity_ref.dart';
 import '../catalogue/knowledge_models.dart';
 import '../core/material.dart';
 import 'artwork.dart';
+import 'artwork_theme.dart';
 import 'artwork_gallery.dart';
 import 'catalogue_widgets.dart';
 import 'design_system.dart';
@@ -20,15 +21,15 @@ class GraphPanel extends StatelessWidget {
     width: double.infinity,
     padding: const EdgeInsets.all(17),
     decoration: BoxDecoration(
-      color: surface,
-      border: Border.all(color: outline),
+      color: context.cine.surface,
+      border: Border.all(color: context.cine.outline),
       borderRadius: BorderRadius.circular(17),
     ),
     child: Material(type: MaterialType.transparency, child: child),
   );
 }
 
-class GraphHeader extends StatefulWidget {
+class GraphHeader extends StatelessWidget {
   const GraphHeader({
     required this.title,
     required this.category,
@@ -48,20 +49,14 @@ class GraphHeader extends StatefulWidget {
   final List<Widget> actions;
 
   @override
-  State<GraphHeader> createState() => _GraphHeaderState();
-}
-
-class _GraphHeaderState extends State<GraphHeader> {
-  final _tone = ValueNotifier<Color>(const Color(0xFF344D73));
-
-  @override
-  void dispose() {
-    _tone.dispose();
-    super.dispose();
+  Widget build(BuildContext context) {
+    final header = Builder(builder: _header);
+    return ArtworkTheme.surrounds(context)
+        ? header
+        : ArtworkTheme(primary: image, paintBackground: false, child: header);
   }
 
-  @override
-  Widget build(BuildContext context) => Column(
+  Widget _header(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       if (CineLayout.widthOf(context) == CineWidth.compact)
@@ -71,28 +66,24 @@ class _GraphHeaderState extends State<GraphHeader> {
             onPressed: () => CineNavigation.of(context).back(context),
           ),
         ),
-      ValueListenableBuilder<Color>(
-        valueListenable: _tone,
-        builder: (context, tone, child) => AnimatedContainer(
-          duration: cineMotion(context, 280),
-          width: double.infinity,
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(17),
-            border: Border.all(color: outline),
-            gradient: LinearGradient(
-              colors: [
-                Color.alphaBlend(tone.withValues(alpha: .30), surface),
-                surface,
-              ],
-            ),
+      AnimatedContainer(
+        duration: cineMotion(context, 280),
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: context.cine.outline),
+          gradient: LinearGradient(
+            colors: [
+              context.cine.elevated,
+              context.cine.selection,
+              context.cine.surface,
+            ],
           ),
-          child: child,
         ),
         child: LayoutBuilder(
           builder: (context, box) {
-            final artKind = widget.artKind;
-            final image = widget.image;
+            final image = this.image;
             final logo = artKind == ArtworkKind.logo;
             final landscape = artKind == ArtworkKind.still;
             final compact = box.maxWidth < 490;
@@ -104,14 +95,14 @@ class _GraphHeaderState extends State<GraphHeader> {
               height: width * (landscape || logo ? 9 / 16 : 1.38),
               child: sharedArt(
                 context,
-                widget.heroTag,
+                heroTag,
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: CineArt(
                     path: image,
                     kind: artKind,
                     fit: logo ? BoxFit.contain : BoxFit.cover,
-                    onPalette: (color) => _tone.value = color,
+                    samplePalette: true,
                   ),
                 ),
               ),
@@ -119,14 +110,10 @@ class _GraphHeaderState extends State<GraphHeader> {
             final cover = image != null && !logo
                 ? Semantics(
                     button: true,
-                    label: 'View ${widget.title} artwork',
+                    label: 'View $title artwork',
                     child: GestureDetector(
-                      onTap: () => openArtworkStill(
-                        context,
-                        image,
-                        widget.title,
-                        artKind,
-                      ),
+                      onTap: () =>
+                          openArtworkStill(context, image, title, artKind),
                       child: artwork,
                     ),
                   )
@@ -135,18 +122,18 @@ class _GraphHeaderState extends State<GraphHeader> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  widget.category.toUpperCase(),
-                  style: cineLabel(color: gold),
+                  category.toUpperCase(),
+                  style: cineLabel(context, color: context.cine.accent),
                 ),
                 const SizedBox(height: 7),
-                Text(widget.title, style: cineDisplay(compact ? 30 : 45)),
-                if (widget.subtitle case final subtitle?) ...[
+                Text(title, style: cineDisplay(context, compact ? 30 : 45)),
+                if (subtitle case final subtitle?) ...[
                   const SizedBox(height: 8),
-                  Text(subtitle, style: const TextStyle(color: muted)),
+                  Text(subtitle, style: TextStyle(color: context.cine.muted)),
                 ],
-                if (widget.actions.isNotEmpty) ...[
+                if (actions.isNotEmpty) ...[
                   const SizedBox(height: 13),
-                  Wrap(spacing: 8, runSpacing: 8, children: widget.actions),
+                  Wrap(spacing: 8, runSpacing: 8, children: actions),
                 ],
               ],
             );
@@ -179,7 +166,11 @@ class GraphLink extends StatelessWidget {
   final IconData? icon;
   @override
   Widget build(BuildContext context) => ActionChip(
-    avatar: Icon(icon ?? Icons.arrow_outward_rounded, size: 15, color: blue),
+    avatar: Icon(
+      icon ?? Icons.arrow_outward_rounded,
+      size: 15,
+      color: context.cine.accent,
+    ),
     label: Text(label),
     onPressed: () =>
         CineNavigation.of(context).open(context, route, label: label),
@@ -318,15 +309,18 @@ class _GraphSectionState extends State<GraphSection> {
   Widget build(BuildContext context) => Theme(
     data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
     child: Material(
-      color: surface,
+      color: context.cine.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: outline),
+        side: BorderSide(color: context.cine.outline),
       ),
       child: ExpansionTile(
         initiallyExpanded: _initial ?? false,
-        leading: Icon(widget.icon, color: blue, size: 20),
-        title: Text(widget.title, style: cineLabel(color: ink, size: 15)),
+        leading: Icon(widget.icon, color: context.cine.accent, size: 20),
+        title: Text(
+          widget.title,
+          style: cineLabel(context, color: context.cine.ink, size: 15),
+        ),
         maintainState: true,
         onExpansionChanged: (value) {
           if (_storageId case final identifier?) {
@@ -348,7 +342,7 @@ class GraphMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Text(message, style: const TextStyle(color: muted)),
+    child: Text(message, style: TextStyle(color: context.cine.muted)),
   );
 }
 
@@ -399,7 +393,7 @@ class EntityResultCard extends StatelessWidget {
       excludeSemantics: true,
       onTap: open,
       child: Material(
-        color: surface,
+        color: context.cine.surface,
         borderRadius: BorderRadius.circular(13),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -414,7 +408,7 @@ class EntityResultCard extends StatelessWidget {
                   flight,
                   link.image == null
                       ? ColoredBox(
-                          color: elevated,
+                          color: context.cine.elevated,
                           child: Center(
                             child: Icon(
                               switch (kind) {
@@ -424,7 +418,7 @@ class EntityResultCard extends StatelessWidget {
                                 EntityKind.keyword => Icons.tag_rounded,
                                 _ => Icons.movie_creation_outlined,
                               },
-                              color: blue,
+                              color: context.cine.accent,
                               size: 35,
                             ),
                           ),
@@ -456,7 +450,11 @@ class EntityResultCard extends StatelessWidget {
                   link.caption ?? label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: cineLabel(color: blue, size: 11),
+                  style: cineLabel(
+                    context,
+                    color: context.cine.accent,
+                    size: 11,
+                  ),
                 ),
               ),
             ],
@@ -592,7 +590,11 @@ class _CreditPeopleState extends State<CreditPeople> {
             if (_cast == null || role.cast == _cast) creditLabel(role),
         ].join(' · '),
       ),
-      trailing: const Icon(Icons.chevron_right_rounded, color: blue, size: 18),
+      trailing: Icon(
+        Icons.chevron_right_rounded,
+        color: context.cine.accent,
+        size: 18,
+      ),
       onTap: () => CineNavigation.of(context).open(
         context,
         TitleRoute(entry.person.ref),

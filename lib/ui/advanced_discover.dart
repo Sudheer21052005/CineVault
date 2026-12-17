@@ -144,10 +144,14 @@ class _AdvancedDiscoverPageState extends State<AdvancedDiscoverPage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.sort_rounded, color: muted, size: 19),
+                      Icon(
+                        Icons.sort_rounded,
+                        color: context.cine.muted,
+                        size: 19,
+                      ),
                       const SizedBox(width: 7),
                       Flexible(child: Text(query.sort.label)),
-                      const Icon(Icons.arrow_drop_down, color: muted),
+                      Icon(Icons.arrow_drop_down, color: context.cine.muted),
                     ],
                   ),
                 ),

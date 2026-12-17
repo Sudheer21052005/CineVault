@@ -164,7 +164,7 @@ class _PersonalActionsState extends State<PersonalActions> {
         onPressed: action,
         icon: CineStateIcon(icon, size: 19),
         style: IconButton.styleFrom(
-          side: const BorderSide(color: outline),
+          side: BorderSide(color: context.cine.outline),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(11),
           ),

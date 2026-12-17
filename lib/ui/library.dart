@@ -155,7 +155,7 @@ class _EditTitleState extends State<_EditTitle> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Edit ${widget.item.title}', style: cineDisplay(29)),
+        Text('Edit ${widget.item.title}', style: cineDisplay(context, 29)),
         const SizedBox(height: 18),
         ViewingStatusSelector(
           title: widget.item.title,
@@ -227,11 +227,11 @@ class _EditTitleState extends State<_EditTitle> {
           ],
         ),
         if (_failed)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 14),
             child: Text(
               'Unable to save changes. Please retry.',
-              style: TextStyle(color: danger),
+              style: TextStyle(color: context.cine.danger),
             ),
           ),
         const SizedBox(height: 19),
@@ -355,6 +355,7 @@ class _MyLibraryPageState extends State<MyLibraryPage> {
                 child: Text(
                   'My Library',
                   style: cineDisplay(
+                    context,
                     CineLayout.widthOf(context) == CineWidth.compact ? 36 : 46,
                   ),
                 ),
@@ -368,8 +369,8 @@ class _MyLibraryPageState extends State<MyLibraryPage> {
         else ...[
           CineSliver(
             child: DecoratedBox(
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: outline)),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: context.cine.outline)),
               ),
               child: Wrap(
                 spacing: 18,
@@ -472,7 +473,7 @@ class _MyLibraryPageState extends State<MyLibraryPage> {
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
           hintText: 'Search this shelf',
-          prefixIcon: const Icon(Icons.search_rounded, color: muted),
+          prefixIcon: Icon(Icons.search_rounded, color: context.cine.muted),
           suffixIcon: _text.text.isEmpty
               ? null
               : IconButton(
@@ -557,8 +558,12 @@ class _MyLibraryPageState extends State<MyLibraryPage> {
           isSelected: _grid == grid,
           icon: Icon(grid ? Icons.grid_view_rounded : Icons.view_list_rounded),
           style: IconButton.styleFrom(
-            backgroundColor: _grid == grid ? elevated : Colors.transparent,
-            foregroundColor: _grid == grid ? blue : muted,
+            backgroundColor: _grid == grid
+                ? context.cine.elevated
+                : Colors.transparent,
+            foregroundColor: _grid == grid
+                ? context.cine.accent
+                : context.cine.muted,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -588,7 +593,7 @@ class _ShelfTab extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            color: active ? blue : Colors.transparent,
+            color: active ? context.cine.accent : Colors.transparent,
             width: 3,
           ),
         ),
@@ -598,7 +603,7 @@ class _ShelfTab extends StatelessWidget {
         style: TextButton.styleFrom(
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
           minimumSize: const Size(0, 48),
-          foregroundColor: active ? ink : muted,
+          foregroundColor: active ? context.cine.ink : context.cine.muted,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -615,7 +620,7 @@ class _ShelfTab extends StatelessWidget {
             const SizedBox(width: 7),
             DecoratedBox(
               decoration: BoxDecoration(
-                color: active ? blue : elevated,
+                color: active ? context.cine.accent : context.cine.elevated,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Padding(
@@ -623,7 +628,7 @@ class _ShelfTab extends StatelessWidget {
                 child: Text(
                   '$count',
                   style: TextStyle(
-                    color: active ? primaryInk : muted,
+                    color: active ? context.cine.onAccent : context.cine.muted,
                     fontWeight: FontWeight.w800,
                     fontSize: 12,
                   ),
@@ -664,7 +669,7 @@ class _LibraryLinks extends StatelessWidget {
           ])
             TextButton(
               style: TextButton.styleFrom(
-                foregroundColor: ink,
+                foregroundColor: context.cine.ink,
                 padding: EdgeInsets.all(compact ? 6 : 10),
               ),
               onPressed: () => view == null
@@ -674,7 +679,7 @@ class _LibraryLinks extends StatelessWidget {
                 direction: compact ? Axis.vertical : Axis.horizontal,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: 20, color: blue),
+                  Icon(icon, size: 20, color: context.cine.accent),
                   SizedBox(width: 7, height: compact ? 4 : 0),
                   Text(label, style: TextStyle(fontSize: compact ? 12 : 14)),
                 ],
@@ -730,7 +735,7 @@ class _LibraryCard extends StatelessWidget {
     );
     final options = PopupMenuButton<bool>(
       tooltip: 'Options for ${item.title}',
-      icon: const Icon(Icons.more_horiz_rounded, color: muted),
+      icon: Icon(Icons.more_horiz_rounded, color: context.cine.muted),
       onSelected: (edit) =>
           edit ? _edit(context, item) : _remove(context, item),
       itemBuilder: (_) => const [
@@ -756,18 +761,18 @@ class _LibraryCard extends StatelessWidget {
               if (!grid)
                 TextSpan(
                   text: '  ·  ${item.status.label}',
-                  style: TextStyle(color: item.status.color),
+                  style: TextStyle(color: item.status.color(context)),
                 ),
               if (item.userRating != null)
                 TextSpan(
                   text: '  ·  ${item.userRating}/5',
-                  style: const TextStyle(color: gold),
+                  style: TextStyle(color: context.cine.gold),
                 ),
             ],
           ),
           maxLines: grid ? 1 : 3,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: muted, fontSize: 12),
+          style: TextStyle(color: context.cine.muted, fontSize: 12),
         ),
       ],
     );
@@ -820,7 +825,7 @@ class _LibraryCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 9),
       child: Material(
-        color: surface,
+        color: context.cine.surface,
         borderRadius: BorderRadius.circular(13),
         child: InkWell(
           onTap: open,
@@ -959,21 +964,21 @@ class _TitleStatisticsState extends State<_TitleStatistics> {
                       _Breakdown(
                         'Genres',
                         stats.genres,
-                        liked,
+                        context.cine.liked,
                         stats.withGenre,
                         stats.watched,
                       ),
                       _Breakdown(
                         'Release years',
                         stats.years,
-                        blue,
+                        context.cine.accent,
                         stats.years.values.fold(0, (a, b) => a + b),
                         stats.watched,
                       ),
                       _Breakdown(
                         'Original languages',
                         stats.languages,
-                        loved,
+                        context.cine.loved,
                         stats.languages.values.fold(0, (a, b) => a + b),
                         stats.watched,
                       ),
@@ -1016,16 +1021,16 @@ class _Totals extends StatelessWidget {
               (
                 'Movies',
                 stats.movies,
-                const Icon(
+                Icon(
                   Icons.movie_creation_outlined,
-                  color: watched,
+                  color: context.cine.watched,
                   size: 20,
                 ),
               ),
               (
                 'TV shows',
                 stats.shows,
-                const Icon(Icons.tv_rounded, color: watched, size: 20),
+                Icon(Icons.tv_rounded, color: context.cine.watched, size: 20),
               ),
               (
                 'Liked It',
@@ -1056,14 +1061,20 @@ class _Totals extends StatelessWidget {
                           icon,
                           const SizedBox(width: 9),
                           Flexible(
-                            child: Text('$count', style: cineDisplay(33)),
+                            child: Text(
+                              '$count',
+                              style: cineDisplay(context, 33),
+                            ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 5),
                       Text(
                         label,
-                        style: const TextStyle(color: muted, fontSize: 13),
+                        style: TextStyle(
+                          color: context.cine.muted,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
@@ -1101,13 +1112,13 @@ class _Breakdown extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(heading, style: cineDisplay(25)),
+          Text(heading, style: cineDisplay(context, 25)),
           const SizedBox(height: 8),
           Text(
             total == 0
                 ? 'Mark titles watched to see trends.'
                 : '${ranked.length > 5 ? "Top 5 · " : ""}$known of $total watched titles with data',
-            style: const TextStyle(color: muted),
+            style: TextStyle(color: context.cine.muted),
           ),
           for (final entry in ranked.take(5)) ...[
             const SizedBox(height: 13),
@@ -1125,7 +1136,7 @@ class _Breakdown extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: entry.value / total,
                 color: color,
-                backgroundColor: elevated,
+                backgroundColor: context.cine.elevated,
                 minHeight: 5,
                 borderRadius: BorderRadius.circular(4),
               ),
@@ -1172,11 +1183,11 @@ class _Activity extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Viewing activity', style: cineDisplay(25)),
+          Text('Viewing activity', style: cineDisplay(context, 25)),
           const SizedBox(height: 8),
           Text(
             '$count ${count == 1 ? 'title' : 'titles'} with a recorded watch date',
-            style: const TextStyle(color: muted),
+            style: TextStyle(color: context.cine.muted),
           ),
           if (peak != null)
             Padding(
@@ -1204,10 +1215,10 @@ class _Activity extends StatelessWidget {
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(5),
                           color: events[date] == null
-                              ? elevated
+                              ? context.cine.elevated
                               : Color.lerp(
-                                  blue,
-                                  watched,
+                                  context.cine.accent,
+                                  context.cine.watched,
                                   ((events[date] ?? 0) / 3).clamp(0, 1),
                                 ),
                         ),
@@ -1220,10 +1231,10 @@ class _Activity extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             'Last 28 days · ${dates.fold<int>(0, (total, day) => total + (events[day] ?? 0))} watched',
-            style: const TextStyle(color: muted, fontSize: 12),
+            style: TextStyle(color: context.cine.muted, fontSize: 12),
           ),
           if (records != null) ...[
-            const Divider(height: 30, color: outline),
+            Divider(height: 30, color: context.cine.outline),
             Wrap(
               spacing: 24,
               runSpacing: 8,
@@ -1235,10 +1246,13 @@ class _Activity extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('$count', style: cineDisplay(22)),
+                      Text('$count', style: cineDisplay(context, 22)),
                       Text(
                         label,
-                        style: const TextStyle(color: muted, fontSize: 13),
+                        style: TextStyle(
+                          color: context.cine.muted,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
@@ -1262,7 +1276,7 @@ class _AchievementPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Achievements', style: cineDisplay(25)),
+          Text('Achievements', style: cineDisplay(context, 25)),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -1280,7 +1294,9 @@ class _AchievementPanel extends StatelessWidget {
                     unlocked.contains(id)
                         ? Icons.emoji_events_outlined
                         : Icons.lock_outline,
-                    color: unlocked.contains(id) ? gold : muted,
+                    color: unlocked.contains(id)
+                        ? context.cine.gold
+                        : context.cine.muted,
                     size: 16,
                   ),
                   label: Text(label),

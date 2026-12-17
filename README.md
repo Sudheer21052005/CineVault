@@ -16,6 +16,14 @@ CineVault brings cinema discovery, an interconnected movie and TV catalogue, and
 - Get explainable recommendations and upcoming picks from your library and TMDB relationships. Review viewing time, activity, genres, languages, countries, favorite people, and milestones.
 - Keep the personal library locally in Hive. Export a JSON backup or a CSV, or merge a backup into an existing library. On Web, a previously loaded app shell is needed for offline access when the site itself is unavailable.
 
+## Appearance
+
+Open **Appearance** in the top bar or beside the phone navigation tabs. Choose **Light** for warm ivory surfaces, **Dark** for CineVault's original midnight colors, or **System** to follow your device. The choice is saved on this device. Dark is the initial setting.
+
+Detail pages draw colors from their artwork. The backdrop sets the main tone, the poster contributes accents, and a person's portrait colors their profile. Opening another image in the gallery keeps the page palette intact.
+
+[Compare desktop and Android appearances](docs/PHASE9_RESULTS.md)
+
 ## Advanced Discover
 
 Open **Discover → Advanced Discover** to combine movie or TV genres, release dates, viewing status, TMDB ratings, original language, country of origin and runtime. Select two or more genres to choose **Match Any** or **Match All**. Enter years or full dates such as `1950-06-01`. Remove individual filters using the × on each chip.

@@ -20,6 +20,9 @@ import 'catalogue_widgets.dart';
 import 'design_system.dart';
 import 'viewing_status.dart';
 
+// The captions and controls over photography always sit on a dark scrim.
+final _cinemaTheme = cineTheme();
+
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -55,7 +58,14 @@ class _HomePageState extends State<HomePage> {
     onRefresh: _refresh,
     scrollKey: const PageStorageKey('home'),
     slivers: [
-      CineSliver(top: 20, bottom: 24, child: _FeaturedCarousel(key: _feature)),
+      CineSliver(
+        top: 20,
+        bottom: 24,
+        child: Theme(
+          data: _cinemaTheme,
+          child: _FeaturedCarousel(key: _feature),
+        ),
+      ),
       const CineSliver(bottom: 24, child: _BrowseLinks()),
       SliverPadding(
         padding: EdgeInsets.symmetric(horizontal: CineLayout.gutterOf(context)),
@@ -341,7 +351,11 @@ class _FeaturedCarouselState extends State<_FeaturedCarousel> {
                                         '${_current + 1} / ${_items.length}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: cineLabel(color: ink, size: 11),
+                                        style: cineLabel(
+                                          context,
+                                          color: context.cine.ink,
+                                          size: 11,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -416,7 +430,7 @@ class _FeatureFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final (path, kind) = _featuredImage(media, compact);
     return DecoratedBox(
-      decoration: const BoxDecoration(color: surface),
+      decoration: BoxDecoration(color: context.cine.surface),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -426,27 +440,27 @@ class _FeatureFrame extends StatelessWidget {
             alignment: const Alignment(0, -.38),
             onReady: onReady,
           ),
-          const DecoratedBox(
+          DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
                   Colors.transparent,
-                  Color(0x40090C13),
-                  Color(0xFF090C13),
+                  CineColors.scrim.withAlpha(0x40),
+                  CineColors.scrim,
                 ],
                 stops: [0, .37, .99],
               ),
             ),
           ),
           if (!compact)
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    Color(0xF0090C13),
-                    Color(0xAA090C13),
+                    CineColors.scrim.withAlpha(0xF0),
+                    CineColors.scrim.withAlpha(0xAA),
                     Colors.transparent,
                   ],
                   stops: [0, .37, .87],
@@ -467,14 +481,18 @@ class _FeatureFrame extends StatelessWidget {
                   children: [
                     Text(
                       media.isMovie ? 'FEATURED FILM' : 'FEATURED SERIES',
-                      style: cineLabel(color: gold, size: 11),
+                      style: cineLabel(
+                        context,
+                        color: context.cine.gold,
+                        size: 11,
+                      ),
                     ),
                     const SizedBox(height: 9),
                     Text(
                       media.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: cineDisplay(compact ? 34 : 55),
+                      style: cineDisplay(context, compact ? 34 : 55),
                     ),
                     const SizedBox(height: 9),
                     Wrap(
@@ -484,9 +502,9 @@ class _FeatureFrame extends StatelessWidget {
                       children: [
                         Text(
                           media.year,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.w800,
-                            color: ink,
+                            color: context.cine.ink,
                           ),
                         ),
                         if (media.rating > 0) CineScore(media.rating),
@@ -499,8 +517,8 @@ class _FeatureFrame extends StatelessWidget {
                           media.overview,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: ink,
+                          style: TextStyle(
+                            color: context.cine.ink,
                             fontSize: 14,
                             height: 1.5,
                           ),
@@ -560,7 +578,10 @@ class DiscoverPage extends StatelessWidget {
         ),
       ),
       const CineSliver(bottom: 20, child: _BrowseLinks()),
-      const CineSliver(bottom: 22, child: _SpotlightPair()),
+      CineSliver(
+        bottom: 22,
+        child: Theme(data: _cinemaTheme, child: const _SpotlightPair()),
+      ),
       CineSliver(
         bottom: 26,
         child: Wrap(
@@ -680,7 +701,7 @@ class _BrowseSpotlightState extends State<_BrowseSpotlight> {
           items.firstOrNull;
       final path = media?.backdropPath;
       final spotlight = Material(
-        color: surface,
+        color: context.cine.surface,
         clipBehavior: Clip.antiAlias,
         borderRadius: BorderRadius.circular(16),
         child: SizedBox(
@@ -695,12 +716,15 @@ class _BrowseSpotlightState extends State<_BrowseSpotlight> {
                 kind: path == null ? ArtworkKind.poster : ArtworkKind.backdrop,
                 alignment: const Alignment(.18, -.23),
               ),
-              const DecoratedBox(
+              DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Color(0xF5090C13)],
+                    colors: [
+                      Colors.transparent,
+                      CineColors.scrim.withAlpha(0xF5),
+                    ],
                   ),
                 ),
               ),
@@ -718,14 +742,17 @@ class _BrowseSpotlightState extends State<_BrowseSpotlight> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(widget.label, style: cineDisplay(29)),
+                              Text(
+                                widget.label,
+                                style: cineDisplay(context, 29),
+                              ),
                               if (media != null)
                                 Text(
                                   media.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: ink,
+                                  style: TextStyle(
+                                    color: context.cine.ink,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -733,7 +760,10 @@ class _BrowseSpotlightState extends State<_BrowseSpotlight> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        const Icon(Icons.arrow_outward_rounded, color: ink),
+                        Icon(
+                          Icons.arrow_outward_rounded,
+                          color: context.cine.ink,
+                        ),
                       ],
                     ),
                   ),
@@ -857,7 +887,7 @@ class GenreLinks extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Explore by genre', style: cineDisplay(23)),
+        Text('Explore by genre', style: cineDisplay(context, 23)),
         const SizedBox(height: 11),
         Wrap(
           spacing: 8,

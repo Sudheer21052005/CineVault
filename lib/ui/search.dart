@@ -252,14 +252,17 @@ class _SearchPageState extends State<SearchPage> {
               onChanged: _search,
               onSubmitted: (value) => _search(value, immediate: true),
               textInputAction: TextInputAction.search,
-              style: const TextStyle(
-                color: ink,
+              style: TextStyle(
+                color: context.cine.ink,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),
               decoration: InputDecoration(
                 hintText: hint,
-                prefixIcon: const Icon(Icons.search_rounded, color: blue),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  color: context.cine.accent,
+                ),
                 suffixIcon: IconButton(
                   tooltip: 'Clear search',
                   onPressed: () =>
@@ -299,7 +302,9 @@ class _SearchPageState extends State<SearchPage> {
                 avatar: Icon(
                   Icons.tune_rounded,
                   size: 17,
-                  color: filters == null ? muted : blue,
+                  color: filters == null
+                      ? context.cine.muted
+                      : context.cine.accent,
                 ),
                 label: const Text('Discovery filters'),
                 onPressed: _openFilters,
@@ -314,7 +319,7 @@ class _SearchPageState extends State<SearchPage> {
               padding: const EdgeInsets.only(top: 12),
               child: Text(
                 'External ID lookup · ${source.split('_').first.toUpperCase()}',
-                style: cineLabel(color: blue),
+                style: cineLabel(context, color: context.cine.accent),
               ),
             )
           else if (_location.text.isEmpty && filters == null)

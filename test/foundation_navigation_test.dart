@@ -54,6 +54,62 @@ void main() {
 
   for (final width in [1440.0, 390.0]) {
     testWidgets(
+      'appearance preserves filtered results, scroll and details at $width',
+      (tester) async {
+        final harness = await _mount(tester);
+        tester.view.physicalSize = Size(width, 710);
+        tester.platformDispatcher.platformBrightnessTestValue =
+            Brightness.light;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        await tester.binding.handlePushRoute(
+          '/discover/advanced?kind=movie&genre=28&from=1925',
+        );
+        await tester.pumpAndSettle();
+        final appearance = find.byTooltip('Appearance');
+        Brightness current() => Theme.of(tester.element(appearance)).brightness;
+        Future<void> select(String mode) async {
+          await tester.tap(appearance);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(mode).last);
+          await tester.pumpAndSettle();
+        }
+
+        expect(current(), Brightness.dark);
+        final card = find.byWidgetPredicate(
+          (w) => w is PosterCard && w.media.id == 27205,
+        );
+        await tester.ensureVisible(card);
+        await tester.pumpAndSettle();
+        final position = tester.getTopLeft(card);
+        final requests = harness.tmdb.paths
+            .where((p) => p == '/3/discover/movie')
+            .length;
+        await select('Light');
+        expect(current(), Brightness.light);
+        expect(tester.getTopLeft(card), position);
+        expect(
+          harness.tmdb.paths.where((p) => p == '/3/discover/movie').length,
+          requests,
+        );
+        await tester.tap(card);
+        await tester.pumpAndSettle();
+        await select('System');
+        tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+        await tester.pumpAndSettle();
+        expect(current(), Brightness.dark);
+        expect(find.text('Runtime: 148 minutes'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(card), position);
+        // At phone widths the chip row can be outside the sliver cache.
+        Scrollable.of(tester.element(card)).position.jumpTo(0);
+        await tester.pumpAndSettle();
+        expect(find.text('From 1925-01-01'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
       'Advanced Discover filters, back navigation and Quick Log at $width',
       (tester) async {
         final store = MemoryLibraryStore();

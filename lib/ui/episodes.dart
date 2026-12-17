@@ -153,7 +153,7 @@ class _EpisodeRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: surface,
+        color: context.cine.surface,
         clipBehavior: Clip.antiAlias,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
@@ -190,7 +190,7 @@ class _EpisodeRow extends StatelessWidget {
                       ),
                       Text(
                         details.join(' · '),
-                        style: const TextStyle(color: muted),
+                        style: TextStyle(color: context.cine.muted),
                       ),
                       if (text(data['overview']) case final overview?)
                         Padding(
@@ -204,7 +204,7 @@ class _EpisodeRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded, color: blue),
+                Icon(Icons.chevron_right_rounded, color: context.cine.accent),
               ],
             ),
           ),

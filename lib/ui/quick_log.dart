@@ -7,23 +7,27 @@ import '../providers/browsing_preferences.dart';
 import '../providers/watchlist_provider.dart';
 import 'design_system.dart';
 
-SnackBar _notice(String text, {required bool mobile, SnackBarAction? action}) =>
-    SnackBar(
-      width: mobile ? null : 440,
-      behavior: mobile ? SnackBarBehavior.fixed : SnackBarBehavior.floating,
-      backgroundColor: elevated,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: outline),
-      ),
-      content: Text(
-        text,
-        style: const TextStyle(color: ink),
-        maxLines: 3,
-        overflow: TextOverflow.ellipsis,
-      ),
-      action: action,
-    );
+SnackBar _notice(
+  CineColors colors,
+  String text, {
+  required bool mobile,
+  SnackBarAction? action,
+}) => SnackBar(
+  width: mobile ? null : 440,
+  behavior: mobile ? SnackBarBehavior.fixed : SnackBarBehavior.floating,
+  backgroundColor: colors.elevated,
+  shape: RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(14),
+    side: BorderSide(color: colors.outline),
+  ),
+  content: Text(
+    text,
+    style: TextStyle(color: colors.ink),
+    maxLines: 3,
+    overflow: TextOverflow.ellipsis,
+  ),
+  action: action,
+);
 
 class QuickLogButton extends StatelessWidget {
   const QuickLogButton({this.compact = false, super.key});
@@ -43,6 +47,7 @@ class QuickLogButton extends StatelessWidget {
       if (!enabled) {
         messenger.showSnackBar(
           _notice(
+            context.cine,
             'Tap posters to log. Tap badges to react.',
             mobile: CineLayout.widthOf(context) == CineWidth.compact,
           ),
@@ -56,8 +61,10 @@ class QuickLogButton extends StatelessWidget {
             tooltip: label,
             onPressed: toggle,
             style: IconButton.styleFrom(
-              foregroundColor: enabled ? canvas : muted,
-              backgroundColor: enabled ? watched : null,
+              foregroundColor: enabled
+                  ? context.cine.canvas
+                  : context.cine.muted,
+              backgroundColor: enabled ? context.cine.watched : null,
             ),
             icon: icon,
           )
@@ -65,8 +72,10 @@ class QuickLogButton extends StatelessWidget {
             icon: icon,
             label: Text(label),
             style: TextButton.styleFrom(
-              foregroundColor: enabled ? canvas : blue,
-              backgroundColor: enabled ? watched : null,
+              foregroundColor: enabled
+                  ? context.cine.canvas
+                  : context.cine.accent,
+              backgroundColor: enabled ? context.cine.watched : null,
             ),
             onPressed: toggle,
           );
@@ -85,6 +94,7 @@ bool canQuickLog(BuildContext context, Media media) =>
     );
 
 Future<void> quickLog(BuildContext context, Media media) async {
+  final colors = context.cine;
   final library = context.read<WatchlistProvider>();
   final messenger = ScaffoldMessenger.of(context);
   final mobile = CineLayout.widthOf(context) == CineWidth.compact;
@@ -92,7 +102,7 @@ Future<void> quickLog(BuildContext context, Media media) async {
     if (!messenger.mounted) return;
     messenger
       ..removeCurrentSnackBar()
-      ..showSnackBar(_notice(message, mobile: mobile, action: action));
+      ..showSnackBar(_notice(colors, message, mobile: mobile, action: action));
   }
 
   try {
@@ -102,7 +112,7 @@ Future<void> quickLog(BuildContext context, Media media) async {
       'Watched · ${media.title}',
       action: SnackBarAction(
         label: 'Undo',
-        textColor: watched,
+        textColor: colors.watched,
         onPressed: () async {
           try {
             await library.undoQuickLog(entry);

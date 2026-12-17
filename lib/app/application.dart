@@ -13,6 +13,7 @@ import '../models/media.dart';
 import '../library/personal_library.dart';
 import '../library/personal_insights.dart';
 import '../providers/watchlist_provider.dart';
+import '../providers/appearance.dart';
 import '../providers/browsing_preferences.dart';
 import '../ui/about.dart';
 import '../ui/advanced_discover.dart';
@@ -49,6 +50,9 @@ class CineVaultApp extends StatefulWidget {
 }
 
 class _CineVaultAppState extends State<CineVaultApp> {
+  final _backDispatcher = RootBackButtonDispatcher();
+  final _light = cineTheme(Brightness.light);
+  final _dark = cineTheme();
   late final _initialUri =
       Uri.tryParse(
         WidgetsBinding.instance.platformDispatcher.defaultRouteName,
@@ -86,6 +90,10 @@ class _CineVaultAppState extends State<CineVaultApp> {
   @override
   Widget build(BuildContext context) => MultiProvider(
     providers: [
+      ChangeNotifierProvider(
+        create: (_) =>
+            AppearanceController(initializeHive: widget.initializeHive),
+      ),
       Provider.value(value: widget.catalogue),
       Provider.value(value: widget.performance),
       ChangeNotifierProvider(
@@ -102,16 +110,25 @@ class _CineVaultAppState extends State<CineVaultApp> {
         create: (_) => PersonalInsights(PersonalDiscovery(widget.catalogue)),
       ),
     ],
-    child: MaterialApp.router(
-      debugShowCheckedModeBanner: false,
-      title: 'CineVault',
-      theme: cineTheme(),
-      builder: (_, child) =>
-          _ShellOverlay(child: child ?? const SizedBox.shrink()),
-      routeInformationParser: const _CineParser(),
-      routeInformationProvider: _provider,
-      routerDelegate: _delegate,
-      backButtonDispatcher: RootBackButtonDispatcher(),
+    child: Selector<AppearanceController, ThemeMode>(
+      selector: (_, appearance) => appearance.mode,
+      builder: (context, mode, _) => MaterialApp.router(
+        debugShowCheckedModeBanner: false,
+        title: 'CineVault',
+        theme: _light,
+        darkTheme: _dark,
+        themeMode: mode,
+        themeAnimationDuration:
+            MediaQuery.maybeDisableAnimationsOf(context) == true
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        builder: (_, child) =>
+            _ShellOverlay(child: child ?? const SizedBox.shrink()),
+        routeInformationParser: const _CineParser(),
+        routeInformationProvider: _provider,
+        routerDelegate: _delegate,
+        backButtonDispatcher: _backDispatcher,
+      ),
     ),
   );
 }

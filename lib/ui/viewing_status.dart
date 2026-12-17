@@ -17,12 +17,12 @@ extension WatchStatusPresentation on WatchStatus {
     WatchStatus.lovedIt => 'Loved It',
   };
 
-  Color get color => switch (this) {
-    WatchStatus.unmarked => muted,
-    WatchStatus.wantToWatch => blue,
-    WatchStatus.watched => watched,
-    WatchStatus.likedIt => liked,
-    WatchStatus.lovedIt => loved,
+  Color color(BuildContext context) => switch (this) {
+    WatchStatus.unmarked => context.cine.muted,
+    WatchStatus.wantToWatch => context.cine.accent,
+    WatchStatus.watched => context.cine.watched,
+    WatchStatus.likedIt => context.cine.liked,
+    WatchStatus.lovedIt => context.cine.loved,
   };
 }
 
@@ -46,7 +46,7 @@ class ViewingStatusIcon extends StatelessWidget {
               child: Icon(
                 Icons.favorite_rounded,
                 size: size * .76,
-                color: loved,
+                color: context.cine.loved,
               ),
             ),
             Align(
@@ -54,7 +54,7 @@ class ViewingStatusIcon extends StatelessWidget {
               child: Icon(
                 Icons.favorite_rounded,
                 size: size * .48,
-                color: loved,
+                color: context.cine.loved,
               ),
             ),
           ],
@@ -67,7 +67,7 @@ class ViewingStatusIcon extends StatelessWidget {
             _ => Icons.favorite_rounded,
           },
           size: size,
-          color: status.color,
+          color: status.color(context),
         ),
       },
     ),
@@ -91,7 +91,7 @@ class ViewingStatusSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MenuAnchor(
-    menuChildren: _options(value, onChanged),
+    menuChildren: _options(context, value, onChanged),
     builder: (context, controller, _) {
       final label = 'Viewing status for $title · ${value.label}';
       final icon = ExcludeSemantics(child: ViewingStatusIcon(value));
@@ -104,11 +104,11 @@ class ViewingStatusSelector extends StatelessWidget {
           onPressed: toggle,
           icon: icon,
           style: IconButton.styleFrom(
-            backgroundColor: canvas.withValues(alpha: .80),
+            backgroundColor: context.cine.canvas.withValues(alpha: .80),
             minimumSize: const Size.square(48),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: outline),
+              side: BorderSide(color: context.cine.outline),
             ),
           ),
         );
@@ -120,7 +120,7 @@ class ViewingStatusSelector extends StatelessWidget {
           onPressed: toggle,
           icon: icon,
           style: OutlinedButton.styleFrom(
-            backgroundColor: canvas.withValues(alpha: .77),
+            backgroundColor: context.cine.canvas.withValues(alpha: .77),
           ),
           label: Row(
             mainAxisSize: MainAxisSize.min,
@@ -137,6 +137,7 @@ class ViewingStatusSelector extends StatelessWidget {
 }
 
 List<Widget> _options(
+  BuildContext context,
   WatchStatus value,
   ValueChanged<WatchStatus>? onChanged,
 ) => [
@@ -147,7 +148,7 @@ List<Widget> _options(
         onPressed: () => onChanged?.call(status),
         leadingIcon: ExcludeSemantics(child: ViewingStatusIcon(status)),
         trailingIcon: status == value
-            ? const Icon(Icons.check_rounded, color: blue)
+            ? Icon(Icons.check_rounded, color: context.cine.accent)
             : null,
         child: Text(status.label),
       ),
@@ -240,7 +241,7 @@ class _StatusPosterState extends State<StatusPoster> {
       consumeOutsideTap: true,
       menuChildren: status == null
           ? const []
-          : _options(status, (next) => _change(context, media, next)),
+          : _options(context, status, (next) => _change(context, media, next)),
       child: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.contextMenu): open,
@@ -294,8 +295,8 @@ class _StatusPosterState extends State<StatusPoster> {
                       icon: DecoratedBox(
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: canvas.withValues(alpha: .9),
-                          border: Border.all(color: Colors.white24),
+                          color: context.cine.canvas.withValues(alpha: .9),
+                          border: Border.all(color: context.cine.outline),
                         ),
                         child: SizedBox.square(
                           dimension: small ? 26 : 33,
@@ -310,7 +311,7 @@ class _StatusPosterState extends State<StatusPoster> {
                                 : Icon(
                                     Icons.more_horiz_rounded,
                                     size: small ? 18 : 22,
-                                    color: ink,
+                                    color: context.cine.ink,
                                   ),
                           ),
                         ),

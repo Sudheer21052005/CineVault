@@ -122,10 +122,10 @@ class _PosterCardState extends State<PosterCard> {
                           decoration: BoxDecoration(
                             border: Border.all(
                               color: focus
-                                  ? blue
+                                  ? context.cine.accent
                                   : hover
-                                  ? const Color(0xFF9CAFCB)
-                                  : Colors.white12,
+                                  ? context.cine.hover
+                                  : context.cine.outline,
                               width: focus ? 2.5 : 1,
                             ),
                             borderRadius: BorderRadius.circular(13),
@@ -145,7 +145,9 @@ class _PosterCardState extends State<PosterCard> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: titleStyle.copyWith(
-                        color: hover || focus ? blue : ink,
+                        color: hover || focus
+                            ? context.cine.accent
+                            : context.cine.ink,
                       ),
                     ),
                   ),
@@ -162,7 +164,9 @@ class _PosterCardState extends State<PosterCard> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: expected ? blue : muted,
+                            color: expected
+                                ? context.cine.accent
+                                : context.cine.muted,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
@@ -178,8 +182,8 @@ class _PosterCardState extends State<PosterCard> {
                     creditRole,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: muted,
+                    style: TextStyle(
+                      color: context.cine.muted,
                       fontSize: 12,
                       height: 1.3,
                     ),
@@ -201,13 +205,16 @@ class _ContentBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: const Color(0xDB090C13),
-      border: Border.all(color: Colors.white30),
+      color: context.cine.canvas.withValues(alpha: .94),
+      border: Border.all(color: context.cine.outline),
       borderRadius: BorderRadius.circular(5),
     ),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-      child: Text(text, style: cineLabel(color: ink, size: 10)),
+      child: Text(
+        text,
+        style: cineLabel(context, color: context.cine.ink, size: 10),
+      ),
     ),
   );
 }
@@ -658,7 +665,7 @@ class _PosterShelfState extends State<PosterShelf> {
                 header: true,
                 child: Text(
                   widget.title,
-                  style: cineDisplay(compact ? 24 : 28),
+                  style: cineDisplay(context, compact ? 24 : 28),
                 ),
               ),
             ),
@@ -687,7 +694,10 @@ class _PosterShelfState extends State<PosterShelf> {
         const SizedBox(height: 12),
         if (widget.notice != null) widget.notice!,
         if (!show && widget.notice == null)
-          const Text('No titles available.', style: TextStyle(color: muted)),
+          Text(
+            'No titles available.',
+            style: TextStyle(color: context.cine.muted),
+          ),
         if (show)
           SizedBox(
             height: cineCardHeight(width, scale),

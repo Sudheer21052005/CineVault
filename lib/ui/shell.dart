@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../app/navigation_scope.dart';
 import '../app/route_contract.dart';
 import '../core/material.dart';
+import '../providers/appearance.dart';
 import '../providers/browsing_preferences.dart';
 import 'browse.dart';
 import 'design_system.dart';
@@ -91,67 +92,75 @@ class ResponsiveShell extends StatelessWidget {
         context.select<BrowsingPreferences, bool>((p) => p.quickLogEnabled);
     final navigation = CineNavigation.of(context);
     void search() => navigation.focusSearch(context);
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true): search,
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): search,
-      },
-      child: Focus(
-        autofocus: true,
-        skipTraversal: true,
-        child: Scaffold(
-          bottomNavigationBar: mobile
-              ? KeyedSubtree(
-                  key: const ValueKey('mobile-bottom-nav'),
-                  child: _BottomBar(active: tab),
-                )
-              : null,
-          body: Row(
-            children: [
-              if (!mobile)
-                KeyedSubtree(
-                  key: ValueKey(
-                    width == CineWidth.expanded
-                        ? 'desktop-sidebar'
-                        : 'tablet-rail',
+    final light = Theme.of(context).brightness == Brightness.light;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: (light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
+          .copyWith(
+            statusBarColor: Colors.transparent,
+            systemNavigationBarColor: context.cine.surface,
+          ),
+      child: CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.keyK, control: true): search,
+          const SingleActivator(LogicalKeyboardKey.keyK, meta: true): search,
+        },
+        child: Focus(
+          autofocus: true,
+          skipTraversal: true,
+          child: Scaffold(
+            bottomNavigationBar: mobile
+                ? KeyedSubtree(
+                    key: const ValueKey('mobile-bottom-nav'),
+                    child: _BottomBar(active: tab),
+                  )
+                : null,
+            body: Row(
+              children: [
+                if (!mobile)
+                  KeyedSubtree(
+                    key: ValueKey(
+                      width == CineWidth.expanded
+                          ? 'desktop-sidebar'
+                          : 'tablet-rail',
+                    ),
+                    child: _SideBar(
+                      active: tab,
+                      expanded: width == CineWidth.expanded,
+                      onAbout: onAbout,
+                    ),
                   ),
-                  child: _SideBar(
-                    active: tab,
-                    expanded: width == CineWidth.expanded,
-                    onAbout: onAbout,
-                  ),
-                ),
-              Expanded(
-                child: Column(
-                  children: [
-                    if (showBar)
-                      _TopBar(
-                        mobile: mobile,
-                        active: tab,
-                        routeLabel: routeLabel,
-                        search: search,
-                        back: covered && !mobile
-                            ? () => navigation.back(context)
-                            : null,
-                      ),
-                    Expanded(
-                      child: MediaQuery.removePadding(
-                        context: context,
-                        removeTop: showBar,
-                        removeBottom: mobile,
-                        // Navigator route barriers must not hide the persistent
-                        // navigation controls from the accessibility tree.
-                        child: Semantics(
-                          container: true,
-                          explicitChildNodes: true,
-                          child: child,
+                Expanded(
+                  child: Column(
+                    children: [
+                      if (showBar)
+                        _TopBar(
+                          mobile: mobile,
+                          active: tab,
+                          routeLabel: routeLabel,
+                          search: search,
+                          back: covered && !mobile
+                              ? () => navigation.back(context)
+                              : null,
+                        ),
+                      Expanded(
+                        child: MediaQuery.removePadding(
+                          context: context,
+                          removeTop: showBar,
+                          removeBottom: mobile,
+                          // Navigator route barriers must not hide the persistent
+                          // navigation controls from the accessibility tree.
+                          child: Semantics(
+                            container: true,
+                            explicitChildNodes: true,
+                            child: child,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -238,7 +247,7 @@ class CineBrand extends StatelessWidget {
         Flexible(
           child: Text(
             'CineVault',
-            style: cineDisplay(23),
+            style: cineDisplay(context, 23),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -268,9 +277,9 @@ class _TopBar extends StatelessWidget {
         ? '⌘ K'
         : 'Ctrl K';
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: canvas,
-        border: Border(bottom: BorderSide(color: outline)),
+      decoration: BoxDecoration(
+        color: context.cine.canvas,
+        border: Border(bottom: BorderSide(color: context.cine.outline)),
       ),
       child: SafeArea(
         bottom: false,
@@ -292,13 +301,14 @@ class _TopBar extends StatelessWidget {
                         routeLabel ?? _section(active),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: muted,
+                        style: TextStyle(
+                          color: context.cine.muted,
                           fontWeight: FontWeight.w700,
                           fontSize: 13,
                         ),
                       ),
               ),
+              if (!mobile) const _AppearanceButton(),
               QuickLogButton(
                 compact:
                     mobile || CineLayout.widthOf(context) != CineWidth.expanded,
@@ -322,10 +332,10 @@ class _TopBar extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.search_rounded,
                           size: 18,
-                          color: muted,
+                          color: context.cine.muted,
                         ),
                         const SizedBox(width: 9),
                         const Expanded(
@@ -335,7 +345,7 @@ class _TopBar extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        Text(shortcut, style: cineLabel(size: 10)),
+                        Text(shortcut, style: cineLabel(context, size: 10)),
                       ],
                     ),
                   ),
@@ -362,9 +372,9 @@ class _SideBar extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: expanded ? 220 : 76,
     child: DecoratedBox(
-      decoration: const BoxDecoration(
-        color: surface,
-        border: Border(right: BorderSide(color: outline)),
+      decoration: BoxDecoration(
+        color: context.cine.surface,
+        border: Border(right: BorderSide(color: context.cine.outline)),
       ),
       child: SafeArea(
         right: false,
@@ -449,7 +459,7 @@ class _SideLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(11, 21, 0, 8),
-    child: Text(text.toUpperCase(), style: cineLabel(size: 10)),
+    child: Text(text.toUpperCase(), style: cineLabel(context, size: 10)),
   );
 }
 
@@ -471,19 +481,19 @@ class _NavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(12);
-    final color = selected ? blue : muted;
+    final color = selected ? context.cine.accent : context.cine.muted;
     final card = Material(
-      color: selected ? const Color(0xFF192E50) : Colors.transparent,
+      color: selected ? context.cine.selection : Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
         side: BorderSide(
-          color: selected ? const Color(0xFF294B7D) : Colors.transparent,
+          color: selected ? context.cine.selectionBorder : Colors.transparent,
         ),
       ),
       child: InkWell(
         onTap: onTap,
         borderRadius: radius,
-        focusColor: blue.withValues(alpha: .3),
+        focusColor: context.cine.accent.withValues(alpha: .3),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 47),
           child: Padding(
@@ -501,7 +511,9 @@ class _NavButton extends StatelessWidget {
                         child: Text(
                           label,
                           style: TextStyle(
-                            color: selected ? ink : muted,
+                            color: selected
+                                ? context.cine.ink
+                                : context.cine.muted,
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
                           ),
@@ -533,9 +545,9 @@ class _BottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      color: surface,
-      border: Border(top: BorderSide(color: outline)),
+    decoration: BoxDecoration(
+      color: context.cine.surface,
+      border: Border(top: BorderSide(color: context.cine.outline)),
     ),
     child: SafeArea(
       top: false,
@@ -550,11 +562,49 @@ class _BottomBar extends StatelessWidget {
                   active: active.destination == tab.tab,
                 ),
               ),
+            const _AppearanceButton(),
           ],
         ),
       ),
     ),
   );
+}
+
+class _AppearanceButton extends StatelessWidget {
+  const _AppearanceButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final mode = context.watch<AppearanceController>().mode;
+    const choices = {
+      ThemeMode.light: ('Light', Icons.light_mode_outlined),
+      ThemeMode.dark: ('Dark', Icons.dark_mode_outlined),
+      ThemeMode.system: ('System', Icons.brightness_auto_outlined),
+    };
+    return MenuAnchor(
+      menuChildren: [
+        for (final entry in choices.entries)
+          MenuItemButton(
+            leadingIcon: Icon(entry.value.$2, size: 20),
+            trailingIcon: entry.key == mode
+                ? Icon(Icons.check_rounded, color: context.cine.accent)
+                : const SizedBox(width: 24),
+            onPressed: () =>
+                context.read<AppearanceController>().select(entry.key),
+            child: Semantics(
+              selected: mode == entry.key,
+              child: Text(entry.value.$1),
+            ),
+          ),
+      ],
+      builder: (context, controller, _) => IconButton(
+        tooltip: 'Appearance',
+        icon: Icon(choices[mode]!.$2, color: context.cine.muted, size: 22),
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+      ),
+    );
+  }
 }
 
 class _BottomItem extends StatelessWidget {
@@ -585,7 +635,7 @@ class _BottomItem extends StatelessWidget {
         curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          color: active ? const Color(0xFF233653) : Colors.transparent,
+          color: active ? context.cine.selection : Colors.transparent,
         ),
         child: Material(
           borderRadius: BorderRadius.circular(12),
@@ -598,7 +648,11 @@ class _BottomItem extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(tab.icon, size: 23, color: active ? blue : muted),
+                  Icon(
+                    tab.icon,
+                    size: 23,
+                    color: active ? context.cine.accent : context.cine.muted,
+                  ),
                   const SizedBox(height: 3),
                   SizedBox(
                     height: 15,
@@ -607,7 +661,7 @@ class _BottomItem extends StatelessWidget {
                       child: Text(
                         tab.label,
                         style: TextStyle(
-                          color: active ? ink : muted,
+                          color: active ? context.cine.ink : context.cine.muted,
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
                         ),

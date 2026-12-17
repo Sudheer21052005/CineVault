@@ -26,7 +26,10 @@ class GraphHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 7),
-    child: Semantics(header: true, child: Text(label, style: cineDisplay(24))),
+    child: Semantics(
+      header: true,
+      child: Text(label, style: cineDisplay(context, 24)),
+    ),
   );
 }
 
@@ -44,12 +47,12 @@ class FactList extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 5),
             child: Text.rich(
               TextSpan(
-                style: const TextStyle(color: muted),
+                style: TextStyle(color: context.cine.muted),
                 children: [
                   TextSpan(
                     text: '$label: ',
-                    style: const TextStyle(
-                      color: ink,
+                    style: TextStyle(
+                      color: context.cine.ink,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -483,7 +486,7 @@ class _LinkGroup extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: cineLabel(color: muted)),
+        Text(label, style: cineLabel(context, color: context.cine.muted)),
         if (links.isEmpty)
           const GraphMessage('TMDB lists none for this title.')
         else
@@ -578,7 +581,14 @@ class _WatchAvailabilityState extends State<WatchAvailability> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(label, style: cineLabel(color: ink, size: 14)),
+                    Text(
+                      label,
+                      style: cineLabel(
+                        context,
+                        color: context.cine.ink,
+                        size: 14,
+                      ),
+                    ),
                     const SizedBox(height: 5),
                     Wrap(
                       spacing: 8,
@@ -667,7 +677,7 @@ class _Videos extends StatelessWidget {
         final (name, type, url, official) = videos[index];
         return ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.play_circle_outline, color: blue),
+          leading: Icon(Icons.play_circle_outline, color: context.cine.accent),
           title: Text(name),
           subtitle: Text('$type${official ? ' · Official' : ''}'),
           trailing: url == null ? null : ExternalLink('Play', url),
@@ -777,17 +787,16 @@ class _ReviewCardState extends State<_ReviewCard> {
     final body = text(review['content']) ?? 'Review text is unavailable.';
     final information = [
       if (rating is num && rating >= 0 && rating <= 10) '$rating / 10',
-      if (date != null)
-        MaterialLocalizations.of(context).formatFullDate(date),
+      if (date != null) MaterialLocalizations.of(context).formatFullDate(date),
     ];
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(13),
-      side: const BorderSide(color: outline),
+      side: BorderSide(color: context.cine.outline),
     );
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: canvas,
+        color: context.cine.canvas,
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -810,9 +819,9 @@ class _ReviewCardState extends State<_ReviewCard> {
                   text(review['author']) ??
                       text(author?['username']) ??
                       'TMDB user',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w800,
-                    color: ink,
+                    color: context.cine.ink,
                   ),
                 ),
                 subtitle: Padding(
@@ -824,7 +833,7 @@ class _ReviewCardState extends State<_ReviewCard> {
                       if (information.isNotEmpty)
                         Text(
                           information.join(' · '),
-                          style: const TextStyle(color: gold),
+                          style: TextStyle(color: context.cine.gold),
                         ),
                       if (!_expanded)
                         Padding(
@@ -833,7 +842,10 @@ class _ReviewCardState extends State<_ReviewCard> {
                             body,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: muted, height: 1.45),
+                            style: TextStyle(
+                              color: context.cine.muted,
+                              height: 1.45,
+                            ),
                           ),
                         ),
                     ],
@@ -852,7 +864,10 @@ class _ReviewCardState extends State<_ReviewCard> {
                         children: [
                           SelectableText(
                             body,
-                            style: const TextStyle(color: ink, height: 1.55),
+                            style: TextStyle(
+                              color: context.cine.ink,
+                              height: 1.55,
+                            ),
                           ),
                           if (website(review['url']) case final url?)
                             Padding(

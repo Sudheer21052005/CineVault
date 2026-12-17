@@ -12,6 +12,7 @@ import '../models/media.dart';
 import '../providers/browsing_preferences.dart';
 import 'quick_log.dart';
 import '../library/personal_models.dart';
+import 'artwork_theme.dart';
 import 'catalogue_widgets.dart';
 import 'design_system.dart';
 import 'viewing_status.dart';
@@ -56,147 +57,151 @@ class PersonPage extends StatelessWidget {
       load: ({required refresh}) => repository.entity(ref, refresh: refresh),
       builder: (context, person) {
         final name = text(person['name']) ?? 'Person';
-        return CinePage(
-          scrollKey: const PageStorageKey('person'),
-          slivers: [
-            CineSliver(
-              top: 23,
-              bottom: 17,
-              child: GraphHeader(
-                title: name,
-                category: 'Person',
-                image: text(person['profile_path']) ?? portrait,
-                artKind: ArtworkKind.profile,
-                heroTag: heroTag,
-                subtitle: text(person['known_for_department']),
-                actions: [
-                  PersonalActions(
-                    compact: CineLayout.widthOf(context) == CineWidth.compact,
-                    title: PersonalTitle(
-                      TitleRoute(ref),
-                      name,
-                      image: text(person['profile_path']),
-                    ),
-                  ),
-                  GraphLink(
-                    'Full filmography',
-                    FilmographyRoute(ref.id),
-                    icon: Icons.movie_filter_outlined,
-                  ),
-                ],
-              ),
-            ),
-            CineSliver(
-              bottom: 16,
-              child: GraphPanel(
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    final biography = Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const GraphHeading('Biography'),
-                        GraphMessage(
-                          text(person['biography']) ??
-                              'Biography is unavailable on TMDB.',
-                        ),
-                      ],
-                    );
-                    final facts = FactList([
-                      ('Born', text(person['birthday'])),
-                      ('Died', text(person['deathday'])),
-                      ('Place of birth', text(person['place_of_birth'])),
-                      (
-                        'Also known as',
-                        joined(strings(person['also_known_as'])),
+        final image = text(person['profile_path']) ?? portrait;
+        return ArtworkTheme(
+          primary: image,
+          child: CinePage(
+            scrollKey: const PageStorageKey('person'),
+            slivers: [
+              CineSliver(
+                top: 23,
+                bottom: 17,
+                child: GraphHeader(
+                  title: name,
+                  category: 'Person',
+                  image: image,
+                  artKind: ArtworkKind.profile,
+                  heroTag: heroTag,
+                  subtitle: text(person['known_for_department']),
+                  actions: [
+                    PersonalActions(
+                      compact: CineLayout.widthOf(context) == CineWidth.compact,
+                      title: PersonalTitle(
+                        TitleRoute(ref),
+                        name,
+                        image: text(person['profile_path']),
                       ),
-                    ]);
-                    if (box.maxWidth < 750) {
-                      return Column(
+                    ),
+                    GraphLink(
+                      'Full filmography',
+                      FilmographyRoute(ref.id),
+                      icon: Icons.movie_filter_outlined,
+                    ),
+                  ],
+                ),
+              ),
+              CineSliver(
+                bottom: 16,
+                child: GraphPanel(
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final biography = Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [biography, facts],
+                        children: [
+                          const GraphHeading('Biography'),
+                          GraphMessage(
+                            text(person['biography']) ??
+                                'Biography is unavailable on TMDB.',
+                          ),
+                        ],
+                      );
+                      final facts = FactList([
+                        ('Born', text(person['birthday'])),
+                        ('Died', text(person['deathday'])),
+                        ('Place of birth', text(person['place_of_birth'])),
+                        (
+                          'Also known as',
+                          joined(strings(person['also_known_as'])),
+                        ),
+                      ]);
+                      if (box.maxWidth < 750) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [biography, facts],
+                        );
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 3, child: biography),
+                          const SizedBox(width: 24),
+                          Expanded(child: facts),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+              CineSliver(
+                bottom: 16,
+                child: GraphLoad<List<FilmCredit>?>(
+                  load: ({required refresh}) async {
+                    final featured = repository
+                        .personKnownFor(ref, name)
+                        .timeout(
+                          const Duration(milliseconds: 650),
+                          onTimeout: () => const {},
+                        );
+                    final films = readFilmography(
+                      await repository.filmography(ref.id, refresh: refresh),
+                    );
+                    return films == null
+                        ? null
+                        : rankKnownFor(
+                            films,
+                            department: text(person['known_for_department']),
+                            featured: await featured,
+                          );
+                  },
+                  builder: (context, films) {
+                    if (films == null || films.isEmpty) {
+                      return GraphMessage(
+                        films == null
+                            ? 'Filmography metadata is unavailable.'
+                            : 'TMDB lists no known credits.',
                       );
                     }
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(flex: 3, child: biography),
-                        const SizedBox(width: 24),
-                        Expanded(child: facts),
-                      ],
+                    return PosterShelf(
+                      title: 'Known for',
+                      shelfId: 'person-${ref.id}-known',
+                      items: films
+                          .take(12)
+                          .map((credit) => credit.title)
+                          .toList(),
+                      trailing: GraphLink(
+                        'Filmography',
+                        FilmographyRoute(ref.id),
+                      ),
                     );
                   },
                 ),
               ),
-            ),
-            CineSliver(
-              bottom: 16,
-              child: GraphLoad<List<FilmCredit>?>(
-                load: ({required refresh}) async {
-                  final featured = repository
-                      .personKnownFor(ref, name)
-                      .timeout(
-                        const Duration(milliseconds: 650),
-                        onTimeout: () => const {},
-                      );
-                  final films = readFilmography(
-                    await repository.filmography(ref.id, refresh: refresh),
-                  );
-                  return films == null
-                      ? null
-                      : rankKnownFor(
-                          films,
-                          department: text(person['known_for_department']),
-                          featured: await featured,
-                        );
-                },
-                builder: (context, films) {
-                  if (films == null || films.isEmpty) {
-                    return GraphMessage(
-                      films == null
-                          ? 'Filmography metadata is unavailable.'
-                          : 'TMDB lists no known credits.',
-                    );
-                  }
-                  return PosterShelf(
-                    title: 'Known for',
-                    shelfId: 'person-${ref.id}-known',
-                    items: films
-                        .take(12)
-                        .map((credit) => credit.title)
-                        .toList(),
-                    trailing: GraphLink(
-                      'Filmography',
-                      FilmographyRoute(ref.id),
-                    ),
-                  );
-                },
-              ),
-            ),
-            CineSliver(
-              bottom: 10,
-              child: GraphLoad<Json>(
-                load: ({required refresh}) => repository.section(
-                  ref,
-                  KnowledgeSection.images,
-                  refresh: refresh,
-                ),
-                builder: (_, data) => Gallery(
-                  title: name,
-                  data: data,
-                  groups: const [
-                    ('profiles', 'Photographs', ArtworkKind.profile),
-                  ],
+              CineSliver(
+                bottom: 10,
+                child: GraphLoad<Json>(
+                  load: ({required refresh}) => repository.section(
+                    ref,
+                    KnowledgeSection.images,
+                    refresh: refresh,
+                  ),
+                  builder: (_, data) => Gallery(
+                    title: name,
+                    data: data,
+                    groups: const [
+                      ('profiles', 'Photographs', ArtworkKind.profile),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            CineSliver(
-              child: SourceLinks(
-                ref: ref,
-                data: person,
-                extra: object(person['external_ids']),
+              CineSliver(
+                child: SourceLinks(
+                  ref: ref,
+                  data: person,
+                  extra: object(person['external_ids']),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
@@ -569,7 +574,7 @@ class _FilmRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
       child: Material(
-        color: surface,
+        color: context.cine.surface,
         borderRadius: BorderRadius.circular(11),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
@@ -589,7 +594,7 @@ class _FilmRow extends StatelessWidget {
           ),
           trailing: Icon(
             quick ? Icons.bolt_rounded : Icons.chevron_right_rounded,
-            color: blue,
+            color: context.cine.accent,
           ),
           onTap: quick
               ? () => quickLog(context, item)

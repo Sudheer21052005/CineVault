@@ -17,7 +17,7 @@ Future<DiscoveryQuery?> showDiscoveryFilters(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
-      backgroundColor: surface,
+      backgroundColor: context.cine.surface,
       builder: (context) => Padding(
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,
@@ -29,7 +29,7 @@ Future<DiscoveryQuery?> showDiscoveryFilters(
   return showDialog<DiscoveryQuery>(
     context: context,
     builder: (_) => Dialog(
-      backgroundColor: surface,
+      backgroundColor: context.cine.surface,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760, maxHeight: 840),
         child: form,
@@ -128,7 +128,7 @@ class _DiscoverySummaryState extends State<DiscoverySummary> {
       if (q.genres.length > 1)
         Text(
           q.matchAll ? 'Match All' : 'Match Any',
-          style: const TextStyle(color: muted),
+          style: TextStyle(color: context.cine.muted),
         ),
       for (final id in q.genres)
         chip(_names['${q.kind}-$id'] ?? 'Genre $id', {
@@ -415,7 +415,10 @@ class _DiscoveryFormState extends State<_DiscoveryForm> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text('Discovery filters', style: cineDisplay(25)),
+                  child: Text(
+                    'Discovery filters',
+                    style: cineDisplay(context, 25),
+                  ),
                 ),
                 IconButton(
                   tooltip: 'Close filters',
@@ -425,7 +428,7 @@ class _DiscoveryFormState extends State<_DiscoveryForm> {
               ],
             ),
           ),
-          const Divider(height: 1, color: outline),
+          Divider(height: 1, color: context.cine.outline),
           Expanded(
             child: SingleChildScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -500,7 +503,7 @@ class _DiscoveryFormState extends State<_DiscoveryForm> {
                       q.kind == MediaKind.movie
                           ? 'Release date · year or YYYY-MM-DD'
                           : 'First air date · year or YYYY-MM-DD',
-                      style: const TextStyle(color: muted, fontSize: 13),
+                      style: TextStyle(color: context.cine.muted, fontSize: 13),
                     ),
                     const SizedBox(height: 10),
                     _pair(_dateField(false), _dateField(true)),
@@ -556,7 +559,7 @@ class _DiscoveryFormState extends State<_DiscoveryForm> {
               ),
             ),
           ),
-          const Divider(height: 1, color: outline),
+          Divider(height: 1, color: context.cine.outline),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             child: Wrap(

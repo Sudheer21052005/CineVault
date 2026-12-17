@@ -279,7 +279,7 @@ class PersonalTile extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Material(
-      color: surface,
+      color: context.cine.surface,
       borderRadius: BorderRadius.circular(12),
       clipBehavior: Clip.antiAlias,
       child: ListTile(
@@ -615,7 +615,7 @@ class _DataPanelState extends State<_DataPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Back up your library', style: cineDisplay(25)),
+          Text('Back up your library', style: cineDisplay(context, 25)),
           const GraphMessage(
             'JSON keeps your complete library. Restore merges records and keeps existing entries when IDs match. Backup files contain your private notes and history.',
           ),
