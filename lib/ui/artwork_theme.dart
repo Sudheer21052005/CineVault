@@ -69,6 +69,12 @@ class _ArtworkThemeState extends State<ArtworkTheme> {
     return Theme(
       data: theme.copyWith(
         extensions: [colors],
+        chipTheme: theme.chipTheme.copyWith(
+          backgroundColor: colors.surface,
+          selectedColor: colors.selection,
+          checkmarkColor: colors.accent,
+          side: BorderSide(color: colors.outline),
+        ),
         colorScheme: theme.colorScheme.copyWith(
           primary: colors.accent,
           onPrimary: colors.onAccent,

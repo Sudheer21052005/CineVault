@@ -20,6 +20,7 @@ import '../ui/advanced_discover.dart';
 import '../ui/entities.dart';
 import '../ui/episodes.dart';
 import '../ui/personal_page.dart';
+import '../ui/people_explorer.dart';
 import '../ui/graph_widgets.dart' show entityLabel;
 import 'browser_back_stub.dart'
     if (dart.library.js_interop) 'browser_back_web.dart';
@@ -281,7 +282,9 @@ class _CineRouter extends RouterDelegate<_Location>
             TabRoute(
               route is PersonalRoute
                   ? AppTab.watchlist
-                  : route is AdvancedRoute || route is FeedRoute
+                  : route is AdvancedRoute ||
+                        route is FeedRoute ||
+                        route is PeopleRoute
                   ? AppTab.discover
                   : AppTab.home,
             ),
@@ -569,6 +572,7 @@ class _CineRouter extends RouterDelegate<_Location>
                     switch (current.route) {
                       final TitleRoute route => entityLabel(route.ref.kind),
                       FilmographyRoute() => 'Filmography',
+                      PeopleRoute() => 'People',
                       final SeasonRoute route =>
                         route.ref.seasonNumber == 0
                             ? 'Specials'
@@ -640,6 +644,7 @@ class _CineRouter extends RouterDelegate<_Location>
             key: ValueKey(entry.id),
             maintainState:
                 entry.route is AdvancedRoute ||
+                entry.route is PeopleRoute ||
                 entry.route is FeedRoute ||
                 (active && index >= stack.length - 5),
             child: PageStorage(
@@ -676,6 +681,7 @@ class _CineRouter extends RouterDelegate<_Location>
         heroTag: entry.heroTag,
       ),
     final AdvancedRoute route => AdvancedDiscoverPage(route: route),
+    final PeopleRoute route => PeopleExplorer(route: route),
     final FeedRoute route => DiscoveryPage(
       title: entry.label ?? route.feed.label,
       feed: route.feed,

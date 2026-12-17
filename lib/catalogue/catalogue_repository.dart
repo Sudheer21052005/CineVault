@@ -4,6 +4,7 @@ import '../models/media.dart';
 import 'entity_ref.dart';
 import 'discovery.dart';
 import 'knowledge_models.dart';
+import 'people.dart';
 
 export 'discovery.dart';
 
@@ -346,6 +347,115 @@ class CatalogueRepository {
 
   Future<Json> filmography(int personId, {bool refresh = false}) =>
       _knowledge('/person/$personId/combined_credits', refresh: refresh);
+
+  Future<List<PersonCredit>> productionCredits(
+    EntityRef ref, {
+    required bool refresh,
+  }) async {
+    final data = await section(ref, KnowledgeSection.credits, refresh: refresh);
+    if (data['cast'] is! List ||
+        data['crew'] is! List ||
+        (data['id'] != null && data['id'] != ref.id)) {
+      throw const TmdbException(TmdbErrorKind.invalidResponse);
+    }
+    return readCredits(data['cast'], data['crew'])!;
+  }
+
+  Future<CataloguePage<SearchHit>> people(
+    String term,
+    Profession? profession, {
+    required int page,
+    required bool refresh,
+  }) async {
+    if (term.trim().isNotEmpty) {
+      final results = await universalSearch(
+        term,
+        SearchScope.person,
+        page: page,
+        refresh: refresh,
+      );
+      if (profession == null) return results;
+      return CataloguePage(
+        items: results.items
+            .where(
+              (item) =>
+                  item.entity?.caption != null &&
+                  Profession.fromDepartment(item.entity?.caption) == profession,
+            )
+            .toList(),
+        page: results.page,
+        totalPages: results.totalPages,
+        totalResults: results.totalResults,
+      );
+    }
+    if (profession == null || profession == Profession.acting) {
+      final data = await transport.get(
+        '/person/popular',
+        operation: PerfArea.discover,
+        query: {'page': '$page'},
+        refresh: refresh,
+      );
+      final items = [
+        for (final entry in _array(data['results']))
+          if (profession == null || entry['known_for_department'] == 'Acting')
+            ?_searchHit(entry, 'person'),
+      ];
+      return CataloguePage(
+        items: items,
+        page: page,
+        totalPages: integer(data['total_pages']) ?? page,
+        totalResults: integer(data['total_results']) ?? items.length,
+      );
+    }
+
+    // Popular people skews heavily toward actors. Browse actual crew jobs from
+    // four top-rated films at a time instead of scanning hundreds of people.
+    const chunk = 4;
+    const chunksPerPage = 20 ~/ chunk;
+    final movies = await browseFeed(
+      CatalogueFeed.topRated,
+      page: 1 + (page - 1) ~/ chunksPerPage,
+      refresh: refresh,
+    );
+    final offset = (page - 1) % chunksPerPage * chunk;
+    final credits = await Future.wait(
+      movies.items
+          .skip(offset)
+          .take(chunk)
+          .map((title) => productionCredits(title.ref, refresh: refresh)),
+    );
+    final matches = <int, SearchHit>{};
+    for (final group in credits) {
+      for (final entry in group) {
+        final job = entry.roles
+            .where((role) => Profession.fromRole(role) == profession)
+            .firstOrNull;
+        if (job == null) continue;
+        final person = entry.person;
+        matches.putIfAbsent(
+          person.ref.id,
+          () => SearchHit.entity(
+            EntityLink(
+              person.ref,
+              person.name,
+              image: person.image,
+              caption: job.role,
+            ),
+          ),
+        );
+      }
+    }
+    final last = !movies.hasMore && offset + chunk >= movies.items.length;
+    return CataloguePage(
+      items: [
+        ...matches.values.where((hit) => hit.entity?.image != null),
+        ...matches.values.where((hit) => hit.entity?.image == null),
+      ],
+      page: page,
+      totalPages: last ? page : movies.totalPages * chunksPerPage,
+      totalResults: matches.length,
+    );
+  }
 
   Future<Set<EntityRef>> personKnownFor(EntityRef ref, String name) async {
     try {

@@ -121,6 +121,56 @@ const _filmography = {
 };
 
 void main() {
+  for (final width in [390.0, 820.0, 1440.0]) {
+    testWidgets('People browsing, scoped search and shared works at $width', (
+      tester,
+    ) async {
+      final harness = _Harness();
+      await harness.mount(tester, '/discover', size: Size(width, 900));
+      await _tap(tester, 'People');
+      expect(find.text('Christopher Nolan'), findsOneWidget);
+      await _tap(tester, 'Directors');
+      expect(find.text('Credited on top-rated movies'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'Nolan');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'Christopher Nolan');
+      await _tap(tester, 'Biography');
+      expect(find.text('Writer and director.'), findsOneWidget);
+      await _tap(tester, 'Upcoming works');
+      expect(find.text('No upcoming releases announced.'), findsOneWidget);
+      expect(
+        harness.requests.where((uri) => uri.path == '/3/movie/100/credits'),
+        isEmpty,
+      );
+      await _tap(tester, 'Collaborators');
+      expect(find.text('Complete · 3 of 3 productions'), findsOneWidget);
+      await _tap(tester, 'Actors');
+      await _tap(tester, 'TV shows');
+      expect(find.text('1 shared title'), findsOneWidget);
+      await _tap(tester, 'All media');
+      await _tap(tester, '2 shared titles');
+      expect(find.text('Shared productions'), findsOneWidget);
+      expect(find.byType(StatusPoster), findsWidgets);
+      await _tap(tester, 'Cast performer');
+      expect(find.text('Full filmography'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Shared productions'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Nolan'), findsOneWidget);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Directors'))
+            .selected,
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final width in [1440.0, 820.0, 390.0]) {
     testWidgets(
       'Known for, Filmography and Related share poster status at $width',
@@ -653,6 +703,13 @@ class _Harness {
       '/3/tv/1396/aggregate_credits' ||
       '/3/tv/1396/season/1/aggregate_credits' => _aggregate,
       '/3/person/525' => _person,
+      '/3/person/popular' || '/3/search/person' => {
+        'results': [_person],
+      },
+      '/3/person/10' => {'id': 10, 'name': 'Cast performer'},
+      '/3/person/10/combined_credits' => {'cast': [], 'crew': []},
+      '/3/movie/155/credits' => _aggregate,
+      '/3/movie/100/credits' => _credits,
       '/3/person/525/combined_credits' => _filmography,
       '/3/tv/1396/season/1' => {
         'name': 'Season 1',

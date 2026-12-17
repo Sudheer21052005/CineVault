@@ -266,6 +266,7 @@ class PagedBrowseView<T extends CatalogueItem> extends StatefulWidget {
     this.idle,
     this.refresh = true,
     this.localFilter,
+    this.scanSparsePages = false,
     super.key,
   });
 
@@ -280,6 +281,7 @@ class PagedBrowseView<T extends CatalogueItem> extends StatefulWidget {
   final Widget? idle;
   final bool refresh;
   final LocalTitleFilter? localFilter;
+  final bool scanSparsePages;
 
   @override
   State<PagedBrowseView<T>> createState() => _PagedBrowseViewState<T>();
@@ -314,8 +316,9 @@ class _PagedBrowseViewState<T extends CatalogueItem>
           state.hasMore && (local == null || local.hasMore(visible.length));
       // Advance the raw TMDB cursor even through empty local pages. Bound each
       // scan so a rare status cannot trigger hundreds of background requests.
+      final sparse = local != null || widget.scanSparsePages;
       final scanning =
-          local != null &&
+          sparse &&
           more &&
           visible.length < 12 &&
           pages.loadedPage % 5 != 0 &&
@@ -365,7 +368,7 @@ class _PagedBrowseViewState<T extends CatalogueItem>
                 !state.loadingNext)
               CineSliver(
                 child: MessageState(
-                  message: more && local != null
+                  message: more && sparse
                       ? 'No matches in the first ${pages.loadedPage} pages. Load more to keep looking.'
                       : local?.message ?? widget.emptyMessage,
                 ),

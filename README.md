@@ -24,6 +24,14 @@ Detail pages draw colors from their artwork. The backdrop sets the main tone, th
 
 [Compare desktop and Android appearances](docs/PHASE9_RESULTS.md)
 
+## People Explorer
+
+Open **Discover → People** to browse portraits or search by name. Filter by Actors, Directors, Writers, Producers or Other crew. Name searches use the person's primary TMDB department. Crew browsing uses actual jobs on top-rated movies.
+
+Open a profile for **Known for**, **Biography**, **Upcoming works**, **Photos**, **Full filmography** and **Collaborators**. The collaborator ranking grows as you choose **Check more credits**. Tap a shared-title count to reveal the posters, or a person's name or portrait to continue exploring. Each TV series counts once, including when the two people worked on different episodes.
+
+[Phase 10 screenshots, ranking examples and performance measurements](docs/PHASE10_RESULTS.md)
+
 ## Advanced Discover
 
 Open **Discover → Advanced Discover** to combine movie or TV genres, release dates, viewing status, TMDB ratings, original language, country of origin and runtime. Select two or more genres to choose **Match Any** or **Match All**. Enter years or full dates such as `1950-06-01`. Remove individual filters using the × on each chip.

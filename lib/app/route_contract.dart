@@ -1,6 +1,7 @@
 import '../catalogue/catalogue_repository.dart';
 import '../catalogue/entity_ref.dart';
 import '../catalogue/knowledge_models.dart';
+import '../catalogue/people.dart';
 import '../core/performance.dart';
 
 enum AppTab {
@@ -72,6 +73,26 @@ class TabRoute extends CineRoute {
     };
     return Uri(path: tab.path, queryParameters: params.isEmpty ? null : params);
   }
+}
+
+class PeopleRoute extends CineRoute {
+  const PeopleRoute({this.query = '', this.profession});
+  final String query;
+  final Profession? profession;
+
+  @override
+  Uri get uri => Uri(
+    path: '/discover/people',
+    queryParameters: query.isEmpty && profession == null
+        ? null
+        : {
+            if (query.isNotEmpty) 'q': query,
+            if (profession != null) 'profession': profession!.name,
+          },
+  );
+
+  @override
+  PerfArea get area => PerfArea.discover;
 }
 
 class AdvancedRoute extends CineRoute {
@@ -224,6 +245,13 @@ CineRoute parseCineRoute(Uri uri) {
           .where((value) => value.name == name)
           .firstOrNull;
       if (view != null) return PersonalRoute(view);
+    case ['discover', 'people']:
+      return PeopleRoute(
+        query: params['q']?.trim() ?? '',
+        profession: Profession.values
+            .where((p) => p.name == params['profession'])
+            .firstOrNull,
+      );
     case ['discover', 'advanced']:
       return AdvancedRoute(DiscoveryQuery.fromParams(params));
     case ['discover', 'upcoming-movies' || 'upcoming-tv']:

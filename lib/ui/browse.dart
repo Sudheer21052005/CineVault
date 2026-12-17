@@ -566,8 +566,7 @@ class DiscoverPage extends StatelessWidget {
         bottom: 18,
         child: CineHeading(
           'Discover',
-          subtitle:
-              'Explore movies, television, and what’s playing in cinemas.',
+          subtitle: 'Explore movies, TV shows and the people behind them.',
           action: FilledButton.icon(
             onPressed: () =>
                 CineNavigation.of(context)
@@ -577,7 +576,22 @@ class DiscoverPage extends StatelessWidget {
           ),
         ),
       ),
-      const CineSliver(bottom: 20, child: _BrowseLinks()),
+      CineSliver(
+        bottom: 20,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            const _BrowseLinks(),
+            ActionChip(
+              avatar: const Icon(Icons.people_outline_rounded, size: 18),
+              label: const Text('People'),
+              onPressed: () =>
+                  CineNavigation.of(context).open(context, const PeopleRoute()),
+            ),
+          ],
+        ),
+      ),
       CineSliver(
         bottom: 22,
         child: Theme(data: _cinemaTheme, child: const _SpotlightPair()),
