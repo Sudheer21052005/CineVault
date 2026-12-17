@@ -44,6 +44,7 @@ void main() {
       watchlist: watchlist,
       performance: performance,
       startupWatch: startup,
+      initializeHive: initializeHive,
       personal: PersonalLibrary(HivePersonalStore(initialize: initializeHive)),
     ),
   );

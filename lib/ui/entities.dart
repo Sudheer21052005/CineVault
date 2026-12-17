@@ -9,6 +9,8 @@ import '../catalogue/knowledge_models.dart';
 import '../catalogue/paged_controller.dart';
 import '../core/material.dart';
 import '../models/media.dart';
+import '../providers/browsing_preferences.dart';
+import 'quick_log.dart';
 import '../library/personal_models.dart';
 import 'catalogue_widgets.dart';
 import 'design_system.dart';
@@ -244,18 +246,6 @@ class _FilmographyView extends StatefulWidget {
 class _FilmographyViewState extends State<_FilmographyView> {
   final _scroll = ScrollController();
   late final _genres = _loadGenres();
-  bool? _gridPreference;
-  bool _restoredView = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_restoredView) return;
-    _restoredView = true;
-    final saved = PageStorage.maybeOf(context)
-        ?.readState(context, identifier: 'filmography-grid-view');
-    if (saved is bool) _gridPreference = saved;
-  }
 
   Future<List<(GenreRef, String)>> _loadGenres() async {
     final repo = context.read<CatalogueRepository>();
@@ -291,8 +281,9 @@ class _FilmographyViewState extends State<_FilmographyView> {
     final filter = widget.route.filter;
     final all = widget.credits;
     final department = text(widget.person['known_for_department']);
-    final grid =
-        _gridPreference ?? (CineLayout.widthOf(context) != CineWidth.compact);
+    final grid = context.select<BrowsingPreferences, bool>(
+      (p) => p.filmographyGrid,
+    );
     final visible = all == null
         ? const <FilmCredit>[]
         : filter.apply(all, department: department).toList();
@@ -324,6 +315,11 @@ class _FilmographyViewState extends State<_FilmographyView> {
             artKind: ArtworkKind.profile,
             actions: [
               GraphLink(name, TitleRoute(person), icon: Icons.person_outline),
+              if (CineLayout.widthOf(context) == CineWidth.compact &&
+                  !context.select<BrowsingPreferences, bool>(
+                    (p) => p.quickLogEnabled,
+                  ))
+                const QuickLogButton(),
             ],
           ),
         ),
@@ -479,11 +475,8 @@ class _FilmographyViewState extends State<_FilmographyView> {
                     ],
                     selected: {grid},
                     onSelectionChanged: (selection) {
-                      setState(() => _gridPreference = selection.single);
-                      PageStorage.maybeOf(context)?.writeState(
-                        context,
-                        _gridPreference,
-                        identifier: 'filmography-grid-view',
+                      context.read<BrowsingPreferences>().setFilmographyGrid(
+                        selection.single,
                       );
                     },
                   ),
@@ -572,6 +565,7 @@ class _FilmRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final item = credit.title;
+    final quick = canQuickLog(context, item);
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
       child: Material(
@@ -593,8 +587,13 @@ class _FilmRow extends StatelessWidget {
             '${item.voteCount > 0 ? ' · ${item.rating.toStringAsFixed(1)} / 10 (${item.voteCount} votes)' : ''}'
             '\n${credit.roles.map(creditLabel).join(' · ')}',
           ),
-          trailing: const Icon(Icons.chevron_right_rounded, color: blue),
-          onTap: () => CineNavigation.of(context).openTitle(context, item),
+          trailing: Icon(
+            quick ? Icons.bolt_rounded : Icons.chevron_right_rounded,
+            color: blue,
+          ),
+          onTap: quick
+              ? () => quickLog(context, item)
+              : () => CineNavigation.of(context).openTitle(context, item),
         ),
       ),
     );

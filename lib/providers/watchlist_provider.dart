@@ -57,6 +57,15 @@ class WatchlistProvider extends ChangeNotifier implements ViewingStatuses {
 
   Future<void> save(Media media) => _mutate(() => _library.save(media));
 
+  Future<QuickLogEntry?> quickLog(Media media) async {
+    final entry = await _library.quickLog(media);
+    if (entry != null) _notify();
+    return entry;
+  }
+
+  Future<void> undoQuickLog(QuickLogEntry entry) =>
+      _mutate(() => _library.undoQuickLog(entry));
+
   Future<void> update(WatchlistItem item, LibraryEdit edit) =>
       _mutate(() => _library.update(item, edit));
 

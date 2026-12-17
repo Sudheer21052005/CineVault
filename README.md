@@ -20,11 +20,17 @@ CineVault brings cinema discovery, an interconnected movie and TV catalogue, and
 
 Tap a movie or TV poster to open details. To change its viewing status, tap its badge or press and hold the poster. On desktop, hover to reveal the menu, right-click, or focus the card and press Shift+F10. Unmarked posters have no permanent badge.
 
+For a faster pass through the catalogue, turn on **Quick Log** with the lightning bolt. Tap an unwatched poster to mark it watched, use **Undo** to restore its previous status, or tap the badge to add a reaction. Watched posters still open details. Quick Log starts off each session. Filmography starts in Grid and remembers your last layout on this device.
+
+Select **Search** again to focus the existing query and reopen the mobile keyboard. Your results and selected scope stay in place.
+
 **Want to Watch** (bookmark) and **Watched** are separate shelves. The Watched shelf includes **Watched** (thumbs up), **Liked It** (heart), and **Loved It** (double heart). Choose **All** for the combined total or filter to one reaction. A movie and a TV show with the same TMDB ID count separately. Repeat diary entries and episode marks have their own statistics.
 
 Search, filter by media type, sort, or switch between grid and list on either shelf. Open a title’s options menu to edit its rating, notes, review and date. **Unmarked** clears the status and removes a plain bookmark. Titles with saved details remain accessible on an Unmarked shelf. Favorites and custom lists are independent.
 
 Older Watching and Plan to Watch entries open as Want to Watch. Continue watching uses saved TV episode progress. CineVault reads existing Hive records and JSON backups in place, keeps the original CSV export columns, and uses JSON for full restores.
+
+[Phase 7.3 verification and screenshots](docs/PHASE7_3_RESULTS.md) cover Quick Log, viewing statistics, Filmography and Search.
 
 ## Run locally
 

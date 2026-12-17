@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
-import 'package:fl_chart/fl_chart.dart';
 import 'package:provider/provider.dart';
 
 import '../app/navigation_scope.dart';
 import '../app/route_contract.dart';
+import '../catalogue/catalogue_repository.dart';
+import '../catalogue/entity_ref.dart';
+import '../library/viewing_statistics.dart';
+import '../library/personal_insights.dart';
 import '../library/personal_library.dart';
 import '../core/material.dart';
 import '../models/media.dart';
@@ -17,6 +20,7 @@ import 'personal_page.dart' show personalViews;
 import 'personal_stats.dart';
 import 'design_system.dart';
 import 'viewing_status.dart';
+import 'quick_log.dart';
 
 Future<void> _remove(BuildContext context, WatchlistItem item) async {
   final library = context.read<WatchlistProvider>();
@@ -720,6 +724,8 @@ class _LibraryCard extends StatelessWidget {
       title: item.title,
       posterPath: item.posterPath,
       genres: item.genres,
+      genreIds: item.genreIds,
+      originalLanguage: item.originalLanguage,
       rating: item.rating,
     );
     final options = PopupMenuButton<bool>(
@@ -766,9 +772,16 @@ class _LibraryCard extends StatelessWidget {
       ],
     );
     final tag = 'library-${media.key}';
-    void open() =>
+    final quick = canQuickLog(context, media);
+    void open() {
+      if (quick) {
+        quickLog(context, media);
+      } else {
         CineNavigation.of(context)
             .openTitle(context, media, heroTag: grid ? tag : null);
+      }
+    }
+
     if (grid) {
       return Material(
         color: Colors.transparent,
@@ -873,8 +886,7 @@ class StatisticsPage extends StatelessWidget {
         if (!library.initialized)
           CineSliver(child: _libraryState(library))
         else ...[
-          CineSliver(bottom: 18, child: _Totals(library: library)),
-          CineSliver(bottom: 18, child: _StatsPanels(library: library)),
+          CineSliver(bottom: 18, child: _TitleStatistics(library: library)),
           CineSliver(child: _AchievementPanel(library: library)),
           const CineSliver(top: 20, child: PersonalStatsPanels()),
         ],
@@ -883,151 +895,242 @@ class StatisticsPage extends StatelessWidget {
   }
 }
 
-class _Totals extends StatelessWidget {
-  const _Totals({required this.library});
+class _TitleStatistics extends StatefulWidget {
+  const _TitleStatistics({required this.library});
   final WatchlistProvider library;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (_, box) {
-      final columns = box.maxWidth >= 680 ? 4 : 2;
-      final width = (box.maxWidth - (columns - 1) * 11) / columns;
-      return Wrap(
-        spacing: 11,
-        runSpacing: 11,
-        children: [
-          for (final (label, value, color, icon) in [
-            (
-              'Saved titles',
-              library.items.length,
-              blue,
-              Icons.bookmarks_outlined,
-            ),
-            (
-              'Movies',
-              library.countType('movie'),
-              gold,
-              Icons.movie_creation_outlined,
-            ),
-            ('TV shows', library.countType('tv'), blue, Icons.tv_rounded),
-            ('Watched', library.watchedCount, watched, Icons.thumb_up_rounded),
-          ])
-            SizedBox(
-              width: width,
-              child: CinePanel(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(icon, size: 22, color: color),
-                    const SizedBox(height: 11),
-                    Text('$value', style: cineDisplay(35)),
-                    const SizedBox(height: 4),
-                    Text(
-                      label,
-                      style: const TextStyle(color: muted, fontSize: 13),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      );
-    },
-  );
+  State<_TitleStatistics> createState() => _TitleStatisticsState();
 }
 
-class _StatsPanels extends StatelessWidget {
-  const _StatsPanels({required this.library});
-  final WatchlistProvider library;
+class _TitleStatisticsState extends State<_TitleStatistics> {
+  late final _genres = _loadGenres();
+
+  Future<Map<GenreRef, String>> _loadGenres() async {
+    final repo = context.read<CatalogueRepository>();
+    final result = <GenreRef, String>{};
+    await Future.wait(
+      MediaKind.values.map((kind) async {
+        try {
+          for (final genre in await repo.genres(kind)) {
+            result[(kind: kind, id: genre.id)] = genre.name;
+          }
+        } catch (_) {
+          // Names already in local snapshots still work offline.
+        }
+      }),
+    );
+    return result;
+  }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final width = box.maxWidth >= 730
-          ? (box.maxWidth - 15) / 2
-          : box.maxWidth;
-      return Wrap(
-        spacing: 15,
-        runSpacing: 15,
-        children: [
-          SizedBox(
-            width: width,
-            child: _Breakdown(counts: library.statusCounts),
-          ),
-          SizedBox(
-            width: width,
-            child: _Activity(library: library),
-          ),
-        ],
-      );
-    },
+  Widget build(BuildContext context) {
+    final personal = context.watch<PersonalLibrary?>()?.state;
+    final items = widget.library.items;
+    final needsGenres = items.any(
+      (e) =>
+          e.status.countsAsWatched &&
+          e.genres.isEmpty &&
+          (e.genreIds.isNotEmpty || personal != null),
+    );
+    return FutureBuilder(
+      future: needsGenres ? _genres : null,
+      builder: (context, snapshot) {
+        final stats = ViewingStatistics(
+          items,
+          personal: personal,
+          genreNames: snapshot.data ?? const {},
+        );
+        return LayoutBuilder(
+          builder: (_, box) {
+            final wide = box.maxWidth >= 700;
+            final width = wide ? (box.maxWidth - 16) / 2 : box.maxWidth;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Totals(stats),
+                const SizedBox(height: 18),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 16,
+                  children: [
+                    for (final panel in [
+                      _Activity(library: widget.library),
+                      _Breakdown(
+                        'Genres',
+                        stats.genres,
+                        liked,
+                        stats.withGenre,
+                        stats.watched,
+                      ),
+                      _Breakdown(
+                        'Release years',
+                        stats.years,
+                        blue,
+                        stats.years.values.fold(0, (a, b) => a + b),
+                        stats.watched,
+                      ),
+                      _Breakdown(
+                        'Original languages',
+                        stats.languages,
+                        loved,
+                        stats.languages.values.fold(0, (a, b) => a + b),
+                        stats.watched,
+                      ),
+                    ])
+                      SizedBox(width: width, child: panel),
+                  ],
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _Totals extends StatelessWidget {
+  const _Totals(this.stats);
+  final ViewingStatistics stats;
+
+  @override
+  Widget build(BuildContext context) => CinePanel(
+    child: LayoutBuilder(
+      builder: (_, box) {
+        final columns = box.maxWidth >= 815
+            ? 6
+            : box.maxWidth >= 445
+            ? 3
+            : 2;
+        return Wrap(
+          runSpacing: 18,
+          spacing: 10,
+          children: [
+            for (final (label, count, icon) in [
+              (
+                'Unique watched',
+                stats.watched,
+                const ViewingStatusIcon(WatchStatus.watched),
+              ),
+              (
+                'Movies',
+                stats.movies,
+                const Icon(
+                  Icons.movie_creation_outlined,
+                  color: watched,
+                  size: 20,
+                ),
+              ),
+              (
+                'TV shows',
+                stats.shows,
+                const Icon(Icons.tv_rounded, color: watched, size: 20),
+              ),
+              (
+                'Liked It',
+                stats.liked,
+                const ViewingStatusIcon(WatchStatus.likedIt),
+              ),
+              (
+                'Loved It',
+                stats.loved,
+                const ViewingStatusIcon(WatchStatus.lovedIt),
+              ),
+              (
+                'Want to Watch',
+                stats.want,
+                const ViewingStatusIcon(WatchStatus.wantToWatch),
+              ),
+            ])
+              SizedBox(
+                width: (box.maxWidth - 10 * (columns - 1)) / columns,
+                child: Semantics(
+                  label: '$label · $count',
+                  excludeSemantics: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          icon,
+                          const SizedBox(width: 9),
+                          Flexible(
+                            child: Text('$count', style: cineDisplay(33)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        label,
+                        style: const TextStyle(color: muted, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
   );
 }
 
 class _Breakdown extends StatelessWidget {
-  const _Breakdown({required this.counts});
-  final Map<WatchStatus, int> counts;
+  const _Breakdown(
+    this.heading,
+    this.counts,
+    this.color,
+    this.known,
+    this.total,
+  );
+  final String heading;
+  final Map<String, int> counts;
+  final Color color;
+  final int known;
+  final int total;
 
   @override
   Widget build(BuildContext context) {
-    final total = counts.values.fold(0, (sum, item) => sum + item);
+    final ranked = counts.entries.toList()
+      ..sort((a, b) {
+        final order = b.value.compareTo(a.value);
+        return order == 0 ? a.key.compareTo(b.key) : order;
+      });
     return CinePanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Viewing status', style: cineDisplay(25)),
-          const SizedBox(height: 14),
-          Center(
-            child: SizedBox.square(
-              dimension: 122,
-              child: ExcludeSemantics(
-                child: total == 0
-                    ? DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: outline, width: 16),
-                        ),
-                      )
-                    : PieChart(
-                        PieChartData(
-                          sectionsSpace: 3,
-                          centerSpaceRadius: 43,
-                          sections: [
-                            for (final status in WatchStatus.values)
-                              if ((counts[status] ?? 0) > 0)
-                                PieChartSectionData(
-                                  color: status.color,
-                                  radius: 15,
-                                  value: (counts[status] ?? 0).toDouble(),
-                                  showTitle: false,
-                                ),
-                          ],
-                        ),
-                        duration: Duration.zero,
-                      ),
-              ),
-            ),
+          Text(heading, style: cineDisplay(25)),
+          const SizedBox(height: 8),
+          Text(
+            total == 0
+                ? 'Mark titles watched to see trends.'
+                : '${ranked.length > 5 ? "Top 5 · " : ""}$known of $total watched titles with data',
+            style: const TextStyle(color: muted),
           ),
-          const SizedBox(height: 16),
-          for (final status in WatchStatus.values)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Row(
-                children: [
-                  ExcludeSemantics(child: ViewingStatusIcon(status, size: 18)),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(status.label)),
-                  Text(
-                    '${counts[status] ?? 0}',
-                    style: const TextStyle(
-                      color: ink,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
+          for (final entry in ranked.take(5)) ...[
+            const SizedBox(height: 13),
+            Row(
+              children: [
+                Expanded(child: Text(entry.key)),
+                Text(
+                  '${entry.value}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            ExcludeSemantics(
+              child: LinearProgressIndicator(
+                value: entry.value / total,
+                color: color,
+                backgroundColor: elevated,
+                minHeight: 5,
+                borderRadius: BorderRadius.circular(4),
               ),
             ),
+          ],
         ],
       ),
     );
@@ -1041,6 +1144,13 @@ class _Activity extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final events = library.activityByDay;
+    final personal = context.watch<PersonalLibrary?>();
+    final records = personal != null && personal.ready
+        ? context.read<PersonalInsights>().statistics(
+            personal.state,
+            library.items,
+          )
+        : null;
     final count = events.values.fold(0, (sum, item) => sum + item);
     final now = DateTime.now();
     final dates = List.generate(
@@ -1065,7 +1175,7 @@ class _Activity extends StatelessWidget {
           Text('Viewing activity', style: cineDisplay(25)),
           const SizedBox(height: 8),
           Text(
-            '$count titles with a recorded watch date',
+            '$count ${count == 1 ? 'title' : 'titles'} with a recorded watch date',
             style: const TextStyle(color: muted),
           ),
           if (peak != null)
@@ -1079,10 +1189,7 @@ class _Activity extends StatelessWidget {
           LayoutBuilder(
             builder: (_, box) {
               final columns = box.maxWidth >= 370 ? 14 : 7;
-              final size = math.min(
-                26.0,
-                (box.maxWidth - (columns - 1) * 4) / columns,
-              );
+              final size = (box.maxWidth - (columns - 1) * 4) / columns;
               return Wrap(
                 spacing: 4,
                 runSpacing: 4,
@@ -1093,7 +1200,7 @@ class _Activity extends StatelessWidget {
                           '${locale.formatMediumDate(date)} · ${events[date] ?? 0} watched',
                       child: Container(
                         width: size,
-                        height: size,
+                        height: math.min(size, 32),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(5),
                           color: events[date] == null
@@ -1111,10 +1218,33 @@ class _Activity extends StatelessWidget {
             },
           ),
           const SizedBox(height: 10),
-          const Text(
-            'Last 28 days',
-            style: TextStyle(color: muted, fontSize: 12),
+          Text(
+            'Last 28 days · ${dates.fold<int>(0, (total, day) => total + (events[day] ?? 0))} watched',
+            style: const TextStyle(color: muted, fontSize: 12),
           ),
+          if (records != null) ...[
+            const Divider(height: 30, color: outline),
+            Wrap(
+              spacing: 24,
+              runSpacing: 8,
+              children: [
+                for (final (label, count) in [
+                  ('Repeat viewings', records.repeats),
+                  ('Episodes watched', records.episodes),
+                ])
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('$count', style: cineDisplay(22)),
+                      Text(
+                        label,
+                        style: const TextStyle(color: muted, fontSize: 13),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

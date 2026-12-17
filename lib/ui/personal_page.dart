@@ -324,6 +324,7 @@ Media? _titleMedia(PersonalTitle title) => switch (title.route) {
       posterPath: title.image,
       runtime: title.minutes,
       releaseDate: title.date,
+      originalLanguage: title.language,
       genres: title.genres,
       genreIds: title.genreIds,
     ),

@@ -49,6 +49,13 @@ class PersonalStatsPanels extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const GraphHeading('Personal viewing statistics'),
+        const Padding(
+          padding: EdgeInsets.only(bottom: 14),
+          child: Text(
+            'Viewing records include repeat viewings and individual episodes. These do not increase the unique title count.',
+            style: TextStyle(color: muted),
+          ),
+        ),
         GraphPanel(
           child: Wrap(
             spacing: 28,

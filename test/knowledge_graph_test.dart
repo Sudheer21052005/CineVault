@@ -121,7 +121,7 @@ const _filmography = {
 };
 
 void main() {
-  for (final width in [1440.0, 390.0]) {
+  for (final width in [1440.0, 820.0, 390.0]) {
     testWidgets(
       'Known for, Filmography and Related share poster status at $width',
       (tester) async {
@@ -158,9 +158,17 @@ void main() {
         await tester.pumpAndSettle();
         await tester.binding.handlePushRoute('/person/525/filmography');
         await tester.pumpAndSettle();
+        final toggle = find.byType(SegmentedButton<bool>);
+        expect(tester.widget<SegmentedButton<bool>>(toggle).selected, {true});
         await reveal();
         await change('Watched', 'Liked It');
-        await _tap(tester, width < 600 ? 'Grid' : 'List');
+        await tester.scrollUntilVisible(
+          toggle,
+          -220,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await _tap(tester, 'List');
         await reveal();
         await change('Liked It', 'Loved It');
 

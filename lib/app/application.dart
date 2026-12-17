@@ -13,6 +13,7 @@ import '../models/media.dart';
 import '../library/personal_library.dart';
 import '../library/personal_insights.dart';
 import '../providers/watchlist_provider.dart';
+import '../providers/browsing_preferences.dart';
 import '../ui/about.dart';
 import '../ui/entities.dart';
 import '../ui/episodes.dart';
@@ -31,6 +32,7 @@ class CineVaultApp extends StatefulWidget {
     required this.performance,
     required this.startupWatch,
     this.personal,
+    this.initializeHive,
     super.key,
   });
 
@@ -39,6 +41,7 @@ class CineVaultApp extends StatefulWidget {
   final AppPerformance performance;
   final Stopwatch startupWatch;
   final PersonalLibrary? personal;
+  final Future<void> Function()? initializeHive;
 
   @override
   State<CineVaultApp> createState() => _CineVaultAppState();
@@ -88,6 +91,10 @@ class _CineVaultAppState extends State<CineVaultApp> {
         create: (_) => ArtworkPolicy(widget.catalogue.transport),
       ),
       ChangeNotifierProvider.value(value: widget.watchlist),
+      ChangeNotifierProvider(
+        create: (_) =>
+            BrowsingPreferences(initializeHive: widget.initializeHive),
+      ),
       if (widget.personal != null)
         ChangeNotifierProvider.value(value: widget.personal!),
       Provider(

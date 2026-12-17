@@ -34,7 +34,7 @@ class PersonalTitle {
     minutes: media.runtime,
     genres: media.genres,
     genreIds: media.genreIds,
-    language: text(data?['original_language']),
+    language: text(data?['original_language']) ?? media.originalLanguage,
     countries: [
       ...names(data?['production_countries'], 'name'),
       if (objects(data?['production_countries']).isEmpty)
@@ -48,6 +48,8 @@ class PersonalTitle {
     item.title,
     image: item.posterPath,
     genres: item.genres,
+    genreIds: item.genreIds,
+    language: item.originalLanguage,
   );
 
   factory PersonalTitle.episode(EpisodeRef ref, Json data) => PersonalTitle(
@@ -382,6 +384,9 @@ class LibraryBackup {
           'notes': item.notes,
           'review': item.review,
           'genres': item.genres,
+          'genreIds': item.genreIds,
+          'releaseYear': item.releaseYear,
+          'originalLanguage': item.originalLanguage,
           'added': item.addedAt.toIso8601String(),
           'watched': item.dateWatched?.toIso8601String(),
         },
@@ -423,6 +428,11 @@ class LibraryBackup {
       notes: _optional(json['notes']),
       review: _optional(json['review']),
       genres: strings(json['genres']),
+      genreIds: json['genreIds'] is List
+          ? (json['genreIds'] as List).whereType<int>().toList()
+          : const [],
+      releaseYear: integer(json['releaseYear']),
+      originalLanguage: text(json['originalLanguage']),
       addedAt:
           _date(json['added']) ??
           (throw const FormatException('Missing added date.')),

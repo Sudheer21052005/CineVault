@@ -44,10 +44,14 @@ class WatchlistItem {
     this.notes = '',
     this.review = '',
     List<String> genres = const [],
+    List<int> genreIds = const [],
+    this.releaseYear,
+    this.originalLanguage,
     this.dateWatched,
     DateTime? addedAt,
   }) : addedAt = addedAt ?? DateTime.now(),
-       genres = List.unmodifiable(genres);
+       genres = List.unmodifiable(genres),
+       genreIds = List.unmodifiable(genreIds);
 
   final int id;
   final String type;
@@ -59,6 +63,9 @@ class WatchlistItem {
   final String notes;
   final String review;
   final List<String> genres;
+  final List<int> genreIds;
+  final int? releaseYear;
+  final String? originalLanguage;
   final DateTime? dateWatched;
   final DateTime addedAt;
 
@@ -94,6 +101,10 @@ class WatchlistItemAdapter extends TypeAdapter<WatchlistItem> {
         dateWatched = DateTime.fromMillisecondsSinceEpoch(watchedAt);
       }
     }
+    // Older positional records end after the watched date or earlier.
+    final year = reader.availableBytes > 0 ? reader.read() : null;
+    final language = reader.availableBytes > 0 ? reader.read() : null;
+    final ids = reader.availableBytes > 0 ? reader.read() : null;
     return WatchlistItem(
       id: id,
       type: type,
@@ -106,6 +117,9 @@ class WatchlistItemAdapter extends TypeAdapter<WatchlistItem> {
       addedAt: DateTime.fromMillisecondsSinceEpoch(addedAt),
       review: review,
       genres: genres,
+      genreIds: ids is List ? ids.whereType<int>().toList() : const [],
+      releaseYear: year is int ? year : null,
+      originalLanguage: language is String ? language : null,
       dateWatched: dateWatched,
     );
   }
@@ -124,6 +138,9 @@ class WatchlistItemAdapter extends TypeAdapter<WatchlistItem> {
       ..writeInt(item.addedAt.millisecondsSinceEpoch)
       ..writeString(item.review)
       ..write(item.genres)
-      ..write(item.dateWatched?.millisecondsSinceEpoch);
+      ..write(item.dateWatched?.millisecondsSinceEpoch)
+      ..write(item.releaseYear)
+      ..write(item.originalLanguage)
+      ..write(item.genreIds);
   }
 }

@@ -14,6 +14,8 @@ typedef LibrarySnapshot = ({
   Set<String> achievements,
 });
 
+typedef QuickLogEntry = ({WatchlistItem? before, WatchlistItem after});
+
 abstract interface class LibraryStore {
   Future<LibrarySnapshot> open();
   Future<void> put(WatchlistItem item);
@@ -70,7 +72,7 @@ class LibraryRepository implements ViewingStatuses {
   }
 
   // A failed mutation must complete for its caller without breaking the queue.
-  Future<void> _serialize(Future<void> Function() operation) {
+  Future<T> _serialize<T>(Future<T> Function() operation) {
     final next = _queued.then((_) => operation());
     _queued = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return next;
@@ -90,28 +92,49 @@ class LibraryRepository implements ViewingStatuses {
     await _reconcileAchievements();
   });
 
-  Future<void> save(Media media) =>
-      _setStatus(media, WatchStatus.wantToWatch, onlyIfUnmarked: true);
+  Future<void> save(Media media) => _serialize(() async {
+    _requireReady();
+    if (statusOf(media.id, media.type) == WatchStatus.unmarked) {
+      await _setStatus(media, WatchStatus.wantToWatch);
+    }
+  });
 
   @override
   Future<void> setStatus(Media media, WatchStatus status) =>
-      _setStatus(media, status);
+      _serialize(() => _setStatus(media, status));
 
-  Future<void> _setStatus(
-    Media media,
-    WatchStatus status, {
-    bool onlyIfUnmarked = false,
-  }) => _serialize(() async {
+  Future<QuickLogEntry?> quickLog(Media media) => _serialize(() async {
+    _requireReady();
+    final before = _items[media.key];
+    if (before?.status.countsAsWatched == true) return null;
+    await _setStatus(media, WatchStatus.watched);
+    return (before: before, after: _items[media.key]!);
+  });
+
+  Future<void> undoQuickLog(QuickLogEntry entry) => _serialize(() async {
+    _requireReady();
+    // Never undo a later reaction, annotation or remove/re-add.
+    if (!identical(_items[entry.after.key], entry.after)) {
+      throw const LibraryEditConflict();
+    }
+    if (entry.before case final original?) {
+      await _store.put(original);
+      _items[original.key] = original;
+    } else {
+      await _store.delete(entry.after.key);
+      _items.remove(entry.after.key);
+    }
+    await _reconcileAchievements();
+  });
+
+  Future<void> _setStatus(Media media, WatchStatus status) async {
     _requireReady();
     if (media.id <= 0 || (media.type != 'movie' && media.type != 'tv')) {
       throw ArgumentError('Expected a movie or TV show.');
     }
     final current = _items[media.key];
     final previous = current?.status ?? WatchStatus.unmarked;
-    if ((onlyIfUnmarked && previous != WatchStatus.unmarked) ||
-        previous == status) {
-      return;
-    }
+    if (previous == status) return;
     await _commitTitle(
       WatchlistItem(
         id: media.id,
@@ -119,7 +142,14 @@ class LibraryRepository implements ViewingStatuses {
         title: current?.title ?? media.title,
         posterPath: current?.posterPath ?? media.posterPath,
         rating: current?.rating ?? media.rating,
-        genres: current?.genres ?? media.genres,
+        genres: current?.genres.isNotEmpty == true
+            ? current!.genres
+            : media.genres,
+        genreIds: current?.genreIds.isNotEmpty == true
+            ? current!.genreIds
+            : media.genreIds,
+        releaseYear: current?.releaseYear ?? media.releaseDate?.year,
+        originalLanguage: current?.originalLanguage ?? media.originalLanguage,
         addedAt: current?.addedAt,
         status: status,
         userRating: current?.userRating,
@@ -128,7 +158,7 @@ class LibraryRepository implements ViewingStatuses {
         dateWatched: status.watchedDateFrom(previous, current?.dateWatched),
       ),
     );
-  });
+  }
 
   Future<void> update(WatchlistItem original, LibraryEdit edit) => _serialize(
     () async {
@@ -146,6 +176,9 @@ class LibraryRepository implements ViewingStatuses {
         posterPath: current.posterPath,
         rating: current.rating,
         genres: current.genres,
+        genreIds: current.genreIds,
+        releaseYear: current.releaseYear,
+        originalLanguage: current.originalLanguage,
         addedAt: current.addedAt,
         status: edit.status == original.status ? current.status : edit.status,
         userRating: edit.rating == original.userRating

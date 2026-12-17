@@ -19,6 +19,71 @@ import 'support/tmdb_fixture.dart';
 
 void main() {
   for (final width in [1440.0, 390.0]) {
+    testWidgets('Quick Log, Undo, reactions and Search reselect at $width', (
+      tester,
+    ) async {
+      final store = MemoryLibraryStore();
+      final harness = await _mount(tester, store: store);
+      tester.view.physicalSize = Size(width, 844);
+      await tester.binding.handlePushRoute('/search?q=Inception&scope=movie');
+      await tester.pumpAndSettle();
+      final field = find.byType(TextField);
+      final nav = find.descendant(
+        of: find.byKey(
+          ValueKey(width < 600 ? 'mobile-bottom-nav' : 'desktop-sidebar'),
+        ),
+        matching: find.text('Search'),
+      );
+      final card = find.byWidgetPredicate(
+        (w) => w is PosterCard && w.media.id == 27205,
+      );
+      Future<void> tap(Finder finder) async {
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(nav);
+      expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      tester.testTextInput.hide();
+      expect(tester.testTextInput.isVisible, isFalse);
+      await tap(nav);
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(tester.widget<TextField>(field).controller!.text, 'Inception');
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Movies'))
+            .selected,
+        isTrue,
+      );
+      expect(
+        harness.tmdb.paths.where((path) => path == '/3/search/movie'),
+        hasLength(1),
+      );
+      await tap(
+        width < 600 ? find.byTooltip('Quick Log') : find.text('Quick Log'),
+      );
+      await tap(card);
+      expect(store.titles['movie-27205']?.status, WatchStatus.watched);
+      expect(find.text('Watched · Inception'), findsOneWidget);
+      await tap(find.text('Undo'));
+      expect(store.titles, isEmpty);
+      await tap(card);
+      await tap(find.byTooltip('Change status for Inception · Watched'));
+      await tap(find.widgetWithText(MenuItemButton, 'Loved It'));
+      expect(store.titles.values.single.status, WatchStatus.lovedIt);
+      await tap(
+        width < 600
+            ? find.byTooltip('Exit Quick Log')
+            : find.text('Exit Quick Log'),
+      );
+      await tap(card);
+      expect(
+        find.byTooltip('Viewing status for Inception · Loved It'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('My Library opens personal tools and statistics at $width', (
       tester,
     ) async {

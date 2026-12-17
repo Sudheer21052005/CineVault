@@ -13,6 +13,7 @@ import '../models/media.dart';
 import 'artwork.dart';
 import 'design_system.dart';
 import 'viewing_status.dart';
+import 'quick_log.dart';
 
 String catalogueError(Object? error) => error is TmdbException
     ? error.toString()
@@ -49,9 +50,16 @@ class _PosterCardState extends State<PosterCard> {
         MediaQuery.textScalerOf(context).scale(titleStyle.fontSize!) *
         titleStyle.height! *
         2;
-    void open() =>
+    final quick = canQuickLog(context, media);
+    void open() {
+      if (quick) {
+        quickLog(context, media);
+      } else {
         CineNavigation.of(context)
             .openTitle(context, media, heroTag: widget.heroTag);
+      }
+    }
+
     final label =
         '${media.title} $year'
         '${media.rating > 0 ? ' · ${media.rating.toStringAsFixed(1)} ★' : ''}'
@@ -61,6 +69,7 @@ class _PosterCardState extends State<PosterCard> {
       focusableCard: true,
       child: Semantics(
         label: label,
+        hint: quick ? 'Mark as watched' : null,
         button: true,
         onTap: open,
         excludeSemantics: true,

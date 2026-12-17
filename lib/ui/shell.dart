@@ -1,13 +1,16 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:provider/provider.dart';
 
 import '../app/navigation_scope.dart';
 import '../app/route_contract.dart';
 import '../core/material.dart';
+import '../providers/browsing_preferences.dart';
 import 'browse.dart';
 import 'design_system.dart';
 import 'library.dart';
 import 'search.dart';
+import 'quick_log.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({
@@ -82,6 +85,10 @@ class ResponsiveShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final width = CineLayout.widthOf(context);
     final mobile = width == CineWidth.compact;
+    final showBar =
+        !covered ||
+        !mobile ||
+        context.select<BrowsingPreferences, bool>((p) => p.quickLogEnabled);
     final navigation = CineNavigation.of(context);
     void search() => navigation.focusSearch(context);
     return CallbackShortcuts(
@@ -117,7 +124,7 @@ class ResponsiveShell extends StatelessWidget {
               Expanded(
                 child: Column(
                   children: [
-                    if (!covered || !mobile)
+                    if (showBar)
                       _TopBar(
                         mobile: mobile,
                         active: tab,
@@ -130,7 +137,7 @@ class ResponsiveShell extends StatelessWidget {
                     Expanded(
                       child: MediaQuery.removePadding(
                         context: context,
-                        removeTop: !covered || !mobile,
+                        removeTop: showBar,
                         removeBottom: mobile,
                         // Navigator route barriers must not hide the persistent
                         // navigation controls from the accessibility tree.
@@ -292,6 +299,11 @@ class _TopBar extends StatelessWidget {
                         ),
                       ),
               ),
+              QuickLogButton(
+                compact:
+                    mobile || CineLayout.widthOf(context) != CineWidth.expanded,
+              ),
+              if (!mobile) const SizedBox(width: 12),
               if (mobile)
                 IconButton(
                   onPressed: search,
@@ -550,12 +562,21 @@ class _BottomItem extends StatelessWidget {
   final _Destination tab;
   final bool active;
 
+  void _select(BuildContext context) {
+    final nav = CineNavigation.of(context);
+    if (active && tab.tab == AppTab.search) {
+      nav.focusSearch(context);
+    } else {
+      nav.selectDestination(context, tab.tab);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Semantics(
     selected: active,
     button: true,
     label: tab.label,
-    onTap: () => CineNavigation.of(context).selectDestination(context, tab.tab),
+    onTap: () => _select(context),
     excludeSemantics: true,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -571,8 +592,7 @@ class _BottomItem extends StatelessWidget {
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
-            onTap: () =>
-                CineNavigation.of(context).selectDestination(context, tab.tab),
+            onTap: () => _select(context),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(5, 6, 5, 6),
               child: Column(

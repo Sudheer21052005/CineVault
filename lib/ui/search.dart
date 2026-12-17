@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../app/navigation_scope.dart';
@@ -50,7 +51,12 @@ class _SearchPageState extends State<SearchPage> {
 
   void _focusSearch() {
     if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo(0);
-    _focus.requestFocus();
+    // Android Back can hide the IME while EditableText retains focus.
+    if (_focus.hasPrimaryFocus) {
+      SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+    } else {
+      _focus.requestFocus();
+    }
   }
 
   @override
