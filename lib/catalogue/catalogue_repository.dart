@@ -2,7 +2,10 @@ import '../core/network/tmdb_transport.dart';
 import '../core/performance.dart';
 import '../models/media.dart';
 import 'entity_ref.dart';
+import 'discovery.dart';
 import 'knowledge_models.dart';
+
+export 'discovery.dart';
 
 enum SearchScope { all, movie, tv, person, collection, company, keyword }
 
@@ -20,36 +23,6 @@ enum KnowledgeSection {
   const KnowledgeSection(this.path);
   final String path;
 }
-
-enum CatalogueSort {
-  popularity('Popularity', 'popularity.desc'),
-  rating('Rating', 'vote_average.desc'),
-  release('Release date', 'primary_release_date.desc');
-
-  const CatalogueSort(this.label, this.movieValue);
-  final String label;
-  final String movieValue;
-
-  String valueFor(MediaKind kind) => kind == MediaKind.tv && this == release
-      ? 'first_air_date.desc'
-      : movieValue;
-}
-
-typedef DiscoveryQuery = ({
-  MediaKind kind,
-  int? genre,
-  int? year,
-  double? minimumRating,
-  CatalogueSort sort,
-});
-
-const defaultDiscovery = (
-  kind: MediaKind.movie,
-  genre: null,
-  year: null,
-  minimumRating: null,
-  sort: CatalogueSort.popularity,
-);
 
 enum CatalogueFeed {
   trending(
@@ -77,10 +50,16 @@ enum CatalogueFeed {
     PerfArea.releaseFeed,
   ),
   upcoming(
-    'Upcoming releases',
+    'Upcoming Movies',
     '/discover/movie',
     MediaKind.movie,
     PerfArea.releaseFeed,
+  ),
+  upcomingTv(
+    'Upcoming TV Shows',
+    '/discover/tv',
+    MediaKind.tv,
+    PerfArea.tvFeed,
   ),
   topRated(
     'Top rated movies',
@@ -144,45 +123,16 @@ class CatalogueRepository {
   }) async {
     final today = _now();
     final query = switch (feed) {
-      CatalogueFeed.recent => {
-        'sort_by': 'primary_release_date.desc',
-        'primary_release_date.gte': _date(
-          today.subtract(const Duration(days: 90)),
-        ),
-        'primary_release_date.lte': _date(today),
-        'region': 'IN',
-        'vote_count.gte': '20',
-      },
-      CatalogueFeed.upcoming => {
-        'sort_by': 'primary_release_date.asc',
-        'primary_release_date.gte': _date(today),
-        'primary_release_date.lte': _date(today.add(const Duration(days: 180))),
-        'vote_count.gte': '20',
-      },
+      CatalogueFeed.recent => DiscoveryQuery(
+        from: DateTime(today.year, today.month, today.day - 89),
+        availability: Availability.released,
+      ).serverParams(today)!,
+      CatalogueFeed.upcoming || CatalogueFeed.upcomingTv => DiscoveryQuery(
+        kind: feed.kind,
+        availability: Availability.upcoming,
+      ).serverParams(today)!,
       _ => const <String, String>{},
     };
-    if (feed == CatalogueFeed.upcoming) {
-      // Page one selects the source for the feed. Subsequent raw/Discover
-      // pages use the same dataset even if a later page happens to be empty.
-      final first = await _page(
-        feed.path,
-        feed.operation,
-        1,
-        kind: feed.kind,
-        query: query,
-        refresh: page == 1 && refresh,
-      );
-      if (first.items.isEmpty) {
-        return _page(
-          '/movie/upcoming',
-          feed.operation,
-          page,
-          kind: feed.kind,
-          refresh: refresh,
-        );
-      }
-      if (page == 1) return first;
-    }
     return _page(
       feed.path,
       feed.operation,
@@ -318,27 +268,34 @@ class CatalogueRepository {
     int page = 1,
     bool refresh = false,
   }) {
-    final kind = filters.kind;
+    final query = filters.serverParams(_now());
+    if (query == null) {
+      return Future.value(
+        TmdbPage(items: const [], page: page, totalPages: 0, totalResults: 0),
+      );
+    }
     return _page(
-      '/discover/${kind.name}',
+      '/discover/${filters.kind.name}',
       PerfArea.discover,
       page,
-      kind: kind,
-      query: {
-        'include_adult': 'false',
-        'sort_by': filters.sort.valueFor(kind),
-        'vote_count.gte': '20',
-        if (filters.genre != null) 'with_genres': '${filters.genre}',
-        if (filters.year != null)
-          (kind == MediaKind.tv
-                  ? 'first_air_date_year'
-                  : 'primary_release_year'):
-              '${filters.year}',
-        if (filters.minimumRating != null)
-          'vote_average.gte': '${filters.minimumRating}',
-      },
+      kind: filters.kind,
+      query: query,
       refresh: refresh,
     );
+  }
+
+  Future<Map<String, String>> origins({required bool countries}) async {
+    final data = await transport.get(
+      countries ? '/configuration/countries' : '/configuration/languages',
+      operation: PerfArea.discover,
+      ttl: const Duration(days: 30),
+    );
+    return {
+      for (final row in _array(data['results']))
+        if (row[countries ? 'iso_3166_1' : 'iso_639_1'] case final String code)
+          if (row['english_name'] case final String name when name.isNotEmpty)
+            code: name,
+    };
   }
 
   Future<List<Genre>> genres(MediaKind kind, {bool refresh = false}) async {
@@ -521,8 +478,12 @@ class CatalogueRepository {
       query: {
         'include_adult': 'false',
         'sort_by': 'primary_release_date.asc',
-        'primary_release_date.gte': _date(today),
-        'primary_release_date.lte': _date(today.add(const Duration(days: 120))),
+        'primary_release_date.gte': isoDay(
+          DateTime(today.year, today.month, today.day + 1),
+        ),
+        'primary_release_date.lte': isoDay(
+          today.add(const Duration(days: 120)),
+        ),
         if (person != null) 'with_people': '$person',
         if (genre != null) 'with_genres': '$genre',
       },
@@ -575,7 +536,3 @@ Iterable<Map<String, dynamic>> _array(Object? value) {
 }
 
 int? _int(Object? value) => value is int ? value : null;
-
-String _date(DateTime value) =>
-    '${value.year.toString().padLeft(4, '0')}-'
-    '${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';

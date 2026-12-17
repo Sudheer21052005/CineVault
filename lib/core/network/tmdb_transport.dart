@@ -242,7 +242,15 @@ class TmdbTransport {
             bytes = response.bodyBytes.length;
             try {
               final body = utf8.decode(response.bodyBytes);
-              final data = jsonDecode(body);
+              final decoded = jsonDecode(body);
+              // TMDB's two configuration dictionaries return top-level arrays.
+              // Normalize once so memory and disk use the same response shape.
+              final data =
+                  decoded is List &&
+                      (path == '/configuration/languages' ||
+                          path == '/configuration/countries')
+                  ? <String, dynamic>{'results': decoded}
+                  : decoded;
               if (data is! Map<String, dynamic>) throw const FormatException();
               final frozen = Map<String, dynamic>.unmodifiable(data);
               final now = _now();
@@ -252,7 +260,9 @@ class TmdbTransport {
                 unawaited(
                   disk
                       .write(key, (
-                        json: body,
+                        json: identical(decoded, data)
+                            ? body
+                            : jsonEncode(data),
                         bytes: bytes,
                         expires: expires,
                       ), now)

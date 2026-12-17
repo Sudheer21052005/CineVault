@@ -258,13 +258,15 @@ void main() {
       )).items.single.genreIds,
       [28, 878],
     );
-    final tv = await repository.discover((
-      kind: MediaKind.tv,
-      genre: 10759,
-      year: 2026,
-      minimumRating: 8.0,
-      sort: CatalogueSort.release,
-    ));
+    final tv = await repository.discover(
+      const DiscoveryQuery(
+        kind: MediaKind.tv,
+        genres: {10759},
+        year: 2026,
+        minimumRating: 8.0,
+        sort: CatalogueSort.release,
+      ),
+    );
     expect(tv.items.single.key, 'tv-1396');
     final uri = requests.last;
     expect(uri.path, '/3/discover/tv');

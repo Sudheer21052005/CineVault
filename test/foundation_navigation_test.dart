@@ -18,7 +18,100 @@ import 'support/memory_library_store.dart';
 import 'support/tmdb_fixture.dart';
 
 void main() {
+  testWidgets(
+    'tablet Discover validates dates, switches media and clears the upcoming preset',
+    (tester) async {
+      await _mount(tester);
+      tester.view.physicalSize = const Size(820, 950);
+      await tester.binding.handlePushRoute('/discover/upcoming-movies');
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.widgetWithText(SegmentedButton<MediaKind>, 'TV Shows'));
+      expect(find.text('Upcoming TV Shows'), findsWidgets);
+      await tap(find.text('Filters'));
+      await tester.enterText(find.byType(TextFormField).at(1), '1900');
+      await tap(find.text('Apply filters'));
+      expect(find.text('Choose a future end'), findsOneWidget);
+      await tap(find.text('Reset'));
+      await tap(find.widgetWithText(FilterChip, 'Drama'));
+      await tester.enterText(find.byType(TextFormField).at(2), '30');
+      await tester.enterText(find.byType(TextFormField).at(3), '55');
+      await tap(find.text('Apply filters'));
+      expect(find.text('30–55 min'), findsOneWidget);
+      expect(find.text('Breaking Bad'), findsOneWidget);
+      expect(find.text('Advanced Discover'), findsWidgets);
+      await tap(find.text('Clear all'));
+      expect(find.text('30–55 min'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final width in [1440.0, 390.0]) {
+    testWidgets(
+      'Advanced Discover filters, back navigation and Quick Log at $width',
+      (tester) async {
+        final store = MemoryLibraryStore();
+        final harness = await _mount(tester, store: store);
+        tester.view.physicalSize = Size(width, 844);
+        await tester.binding.handlePushRoute('/discover');
+        await tester.pumpAndSettle();
+        Future<void> tap(Finder finder) async {
+          await tester.ensureVisible(finder);
+          await tester.pumpAndSettle();
+          await tester.tap(finder);
+          await tester.pumpAndSettle();
+        }
+
+        await tap(find.text('Advanced Discover').last);
+        await tap(find.text('Filters'));
+        await tap(find.widgetWithText(FilterChip, 'Action'));
+        await tap(find.widgetWithText(FilterChip, 'Science Fiction'));
+        await tap(find.widgetWithText(ChoiceChip, 'Match All'));
+        await tester.enterText(find.byType(TextFormField).first, '1925');
+        await tester.enterText(find.byType(TextFormField).at(1), '2040');
+        await tap(find.widgetWithText(ChoiceChip, 'Unmarked'));
+        await tap(find.text('Apply filters'));
+        expect(find.text('Match All'), findsOneWidget);
+        expect(find.text('From 1925-01-01'), findsOneWidget);
+        expect(find.text('Through 2040-12-31'), findsOneWidget);
+        await tap(find.byTooltip('Remove Action'));
+        expect(find.text('Match All'), findsNothing);
+        final card = find.byWidgetPredicate(
+          (w) => w is PosterCard && w.media.id == 27205,
+        );
+        await tester.ensureVisible(card);
+        await tester.pumpAndSettle();
+        final y = tester.getTopLeft(card).dy;
+        final requests = harness.tmdb.paths
+            .where((v) => v == '/3/discover/movie')
+            .length;
+        await tester.tap(card);
+        await tester.pumpAndSettle();
+        expect(find.text('Runtime: 148 minutes'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(card).dy, closeTo(y, .1));
+        expect(
+          harness.tmdb.paths.where((v) => v == '/3/discover/movie'),
+          hasLength(requests),
+        );
+        expect(find.text('Science Fiction'), findsOneWidget);
+        await tap(find.text('Quick Log'));
+        await tap(card);
+        expect(store.titles.values.single.status, WatchStatus.watched);
+        expect(card, findsNothing);
+        await tap(find.text('Undo'));
+        expect(card, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('Quick Log, Undo, reactions and Search reselect at $width', (
       tester,
     ) async {
@@ -484,6 +577,8 @@ void main() {
       '/discover/movies',
       '/discover/tv',
       '/discover/now-playing',
+      '/discover/advanced?kind=movie&genre=28,878&match=all&from=1920&until=2035&viewing=unmarked',
+      '/discover/upcoming-tv',
       '/search?q=Inception',
       '/movie/27205',
       '/library/watchlist',
@@ -491,6 +586,17 @@ void main() {
     ]) {
       await tester.binding.handlePushRoute(path);
       await tester.pumpAndSettle();
+      if (path.startsWith('/discover/advanced')) {
+        await Scrollable.ensureVisible(
+          tester.element(find.text('Filters')),
+          alignment: .4,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Filters'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Close filters'));
+        await tester.pumpAndSettle();
+      }
       expect(
         tester.takeException(),
         isNull,

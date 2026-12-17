@@ -32,6 +32,8 @@ class PagedController<T extends CatalogueItem> extends ChangeNotifier {
   int _generation = 0;
   CatalogueLoader<T>? _load;
 
+  int get loadedPage => _page?.page ?? 0;
+
   PageState<T> get state => (
     items: _snapshot,
     status: _status,

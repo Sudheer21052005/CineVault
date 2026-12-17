@@ -16,6 +16,16 @@ CineVault brings cinema discovery, an interconnected movie and TV catalogue, and
 - Get explainable recommendations and upcoming picks from your library and TMDB relationships. Review viewing time, activity, genres, languages, countries, favorite people, and milestones.
 - Keep the personal library locally in Hive. Export a JSON backup or a CSV, or merge a backup into an existing library. On Web, a previously loaded app shell is needed for offline access when the site itself is unavailable.
 
+## Advanced Discover
+
+Open **Discover → Advanced Discover** to combine movie or TV genres, release dates, viewing status, TMDB ratings, original language, country of origin and runtime. Select two or more genres to choose **Match Any** or **Match All**. Enter years or full dates such as `1950-06-01`. Remove individual filters using the × on each chip.
+
+**Upcoming Movies** and **Upcoming TV Shows** show expected dates when available. Choose **Upcoming first** to see the nearest premieres. **Now Playing** covers theatrical releases and **Recently Released** shows popular films from the last 90 days.
+
+Viewing status filters run on this device. When few titles match, select **Load more** to check the next group of catalogue pages. Quick Log, Undo and badge edits update the results immediately.
+
+[Phase 8 verification and screenshots](docs/PHASE8_RESULTS.md)
+
 ## My Library and viewing status
 
 Tap a movie or TV poster to open details. To change its viewing status, tap its badge or press and hold the poster. On desktop, hover to reveal the menu, right-click, or focus the card and press Shift+F10. Unmarked posters have no permanent badge.

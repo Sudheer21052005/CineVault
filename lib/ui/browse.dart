@@ -12,6 +12,8 @@ import '../catalogue/entity_ref.dart';
 import '../catalogue/paged_controller.dart';
 import '../core/material.dart';
 import '../models/media.dart';
+import '../providers/browsing_preferences.dart';
+import 'quick_log.dart';
 import 'personal_home.dart';
 import 'artwork.dart';
 import 'catalogue_widgets.dart';
@@ -538,23 +540,75 @@ class DiscoverPage extends StatelessWidget {
   const DiscoverPage({super.key});
 
   @override
-  Widget build(BuildContext context) => const CinePage(
-    scrollKey: PageStorageKey('discover'),
+  Widget build(BuildContext context) => CinePage(
+    scrollKey: const PageStorageKey('discover'),
     slivers: [
       CineSliver(
         top: 25,
-        bottom: 20,
+        bottom: 18,
         child: CineHeading(
           'Discover',
           subtitle:
               'Explore movies, television, and what’s playing in cinemas.',
+          action: FilledButton.icon(
+            onPressed: () =>
+                CineNavigation.of(context)
+                    .open(context, const AdvancedRoute(defaultDiscovery)),
+            icon: const Icon(Icons.tune_rounded, size: 20),
+            label: const Text('Advanced Discover'),
+          ),
         ),
       ),
-      CineSliver(bottom: 24, child: _BrowseLinks()),
-      CineSliver(bottom: 26, child: _SpotlightPair()),
-      CineSliver(bottom: 30, child: GenreLinks()),
-      CineSliver(bottom: 26, child: FeedShelf(feed: CatalogueFeed.trending)),
-      CineSliver(child: FeedShelf(feed: CatalogueFeed.tvOnAir)),
+      const CineSliver(bottom: 20, child: _BrowseLinks()),
+      const CineSliver(bottom: 22, child: _SpotlightPair()),
+      CineSliver(
+        bottom: 26,
+        child: Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            for (final kind in MediaKind.values)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.event_outlined, size: 18),
+                label: Text(
+                  kind == MediaKind.movie
+                      ? 'Upcoming Movies'
+                      : 'Upcoming TV Shows',
+                ),
+                onPressed: () => CineNavigation.of(context).open(
+                  context,
+                  AdvancedRoute(
+                    DiscoveryQuery(
+                      kind: kind,
+                      availability: Availability.upcoming,
+                    ),
+                  ),
+                ),
+              ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.new_releases_outlined, size: 18),
+              label: const Text('Recently Released'),
+              onPressed: () =>
+                  CineNavigation.of(context)
+                      .open(context, const FeedRoute(CatalogueFeed.recent)),
+            ),
+          ],
+        ),
+      ),
+      const CineSliver(bottom: 30, child: GenreLinks()),
+      const CineSliver(
+        bottom: 26,
+        child: FeedShelf(feed: CatalogueFeed.trending),
+      ),
+      const CineSliver(
+        bottom: 26,
+        child: FeedShelf(feed: CatalogueFeed.upcoming),
+      ),
+      const CineSliver(
+        bottom: 26,
+        child: FeedShelf(feed: CatalogueFeed.upcomingTv),
+      ),
+      const CineSliver(child: FeedShelf(feed: CatalogueFeed.tvOnAir)),
     ],
   );
 }
@@ -727,6 +781,7 @@ class _CategoryPage extends StatelessWidget {
           ]
         : const [
             CatalogueFeed.tvPopular,
+            CatalogueFeed.upcomingTv,
             CatalogueFeed.tvToday,
             CatalogueFeed.tvOnAir,
             CatalogueFeed.tvTopRated,
@@ -749,21 +804,8 @@ class _CategoryPage extends StatelessWidget {
               const SizedBox(height: 15),
               OutlinedButton.icon(
                 onPressed: () {
-                  final nav = CineNavigation.of(context);
-                  nav.updateSearch(
-                    context,
-                    TabRoute(
-                      AppTab.search,
-                      discovery: (
-                        kind: kind,
-                        genre: null,
-                        year: null,
-                        minimumRating: null,
-                        sort: CatalogueSort.popularity,
-                      ),
-                    ),
-                  );
-                  nav.select(context, AppTab.search);
+                  CineNavigation.of(context)
+                      .open(context, AdvancedRoute(DiscoveryQuery(kind: kind)));
                 },
                 icon: const Icon(Icons.tune_rounded, size: 18),
                 label: Text(movie ? 'Filter movies' : 'Filter TV shows'),
@@ -840,6 +882,8 @@ class NowPlayingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DiscoveryPage(
     title: 'Now Playing',
+    hasTopBar: true,
+    feed: CatalogueFeed.nowPlaying,
     subtitle: 'Films in theatrical release.',
     loader: context.read<CatalogueRepository>().feedLoader(
       CatalogueFeed.nowPlaying,
@@ -851,12 +895,16 @@ class DiscoveryPage extends StatefulWidget {
   const DiscoveryPage({
     required this.title,
     required this.loader,
+    this.feed,
+    this.hasTopBar = false,
     this.subtitle,
     super.key,
   });
   final String title;
   final String? subtitle;
   final PageLoader loader;
+  final CatalogueFeed? feed;
+  final bool hasTopBar;
 
   @override
   State<DiscoveryPage> createState() => _DiscoveryPageState();
@@ -864,6 +912,7 @@ class DiscoveryPage extends StatefulWidget {
 
 class _DiscoveryPageState extends State<DiscoveryPage> {
   final _pages = PagedController<Media>();
+  ViewingFilter? _viewing;
   @override
   void initState() {
     super.initState();
@@ -879,16 +928,64 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
   @override
   Widget build(BuildContext context) => PagedBrowseView(
     pages: _pages,
+    localFilter: LocalTitleFilter.watch(
+      context,
+      DiscoveryQuery(
+        kind: widget.feed?.kind ?? MediaKind.movie,
+        viewing: _viewing,
+      ),
+    ),
     scrollKey: PageStorageKey('discovery-${widget.title}'),
-    results: (items) => PosterGrid(heroPrefix: widget.title, items: items),
+    results: (items) => PosterGrid(
+      heroPrefix: widget.title,
+      items: items,
+      showDate:
+          widget.feed == CatalogueFeed.recent ||
+          widget.feed == CatalogueFeed.nowPlaying,
+    ),
     heroPrefix: widget.title,
     emptyMessage: 'No titles available.',
     header: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        BackButton(onPressed: () => CineNavigation.of(context).back(context)),
+        Row(
+          children: [
+            BackButton(
+              onPressed: () => CineNavigation.of(context).back(context),
+            ),
+            const Spacer(),
+            if (CineLayout.widthOf(context) == CineWidth.compact &&
+                !widget.hasTopBar &&
+                !context.select<BrowsingPreferences, bool>(
+                  (p) => p.quickLogEnabled,
+                ))
+              QuickLogButton(
+                compact: MediaQuery.textScalerOf(context).scale(14) > 20,
+              ),
+          ],
+        ),
         const SizedBox(height: 8),
-        CineHeading(widget.title, subtitle: widget.subtitle),
+        CineHeading(
+          widget.title,
+          subtitle: widget.subtitle,
+          action: SizedBox(
+            width: 210,
+            child: DropdownButtonFormField<ViewingFilter?>(
+              isExpanded: true,
+              initialValue: _viewing,
+              decoration: const InputDecoration(labelText: 'Viewing status'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Any status')),
+                for (final filter in ViewingFilter.values)
+                  DropdownMenuItem(
+                    value: filter,
+                    child: Text(filter.label, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _viewing = value),
+            ),
+          ),
+        ),
       ],
     ),
   );
