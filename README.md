@@ -16,6 +16,14 @@ CineVault brings cinema discovery, an interconnected movie and TV catalogue, and
 - Get explainable recommendations and upcoming picks from your library and TMDB relationships. Review viewing time, activity, genres, languages, countries, favorite people, and milestones.
 - Keep the personal library locally in Hive. Export a JSON backup or a CSV, or merge a backup into an existing library. On Web, a previously loaded app shell is needed for offline access when the site itself is unavailable.
 
+## Viewing status
+
+Choose **Want to Watch** (bookmark), **Watched** (thumbs up), **Liked It** (heart), or **Loved It** (double heart) from a featured title, its details, or the Watchlist editor. The last three each count as one watched title. A movie and a TV show with the same TMDB ID count separately. Repeat diary entries and episode marks have their own statistics.
+
+Choose **Unmarked** to clear the status. A plain bookmark disappears from the Watchlist. Titles with a rating, note, review, or watched date remain available under Unmarked so you can still edit those details. Favorites and list membership are independent.
+
+Older Watching and Plan to Watch entries open as Want to Watch. Continue watching uses saved TV episode progress. CineVault reads existing Hive records and JSON backups in place, keeps the original CSV export columns, and uses JSON for full restores.
+
 ## Run locally
 
 Use Flutter 3.50.1 with Dart 3.14.0 to reproduce the verified builds. Install the platform toolchain listed by `flutter doctor -v`.

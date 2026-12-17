@@ -16,9 +16,9 @@ import '../library/personal_library.dart';
 import 'artwork.dart';
 import 'catalogue_widgets.dart';
 import 'design_system.dart';
-import 'library.dart';
 import 'media_sections.dart';
 import 'personal_actions.dart';
+import 'viewing_status.dart';
 
 class MediaDetailsPage extends StatefulWidget {
   const MediaDetailsPage({
@@ -506,7 +506,7 @@ class _DetailBillboard extends StatelessWidget {
       ),
       if (!compact) ...[
         const SizedBox(height: 15),
-        LibraryTitleAction(media: media, shortLabel: true),
+        LibraryTitleAction(media: media),
       ],
     ],
   );
@@ -555,7 +555,7 @@ class _DetailBillboard extends StatelessWidget {
                         runSpacing: 7,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          LibraryTitleAction(media: media, shortLabel: true),
+                          LibraryTitleAction(media: media),
                           ?compactActions,
                         ],
                       ),

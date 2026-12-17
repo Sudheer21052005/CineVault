@@ -6,6 +6,7 @@ import 'package:cinevault/core/material.dart';
 import 'package:cinevault/core/network/tmdb_transport.dart';
 import 'package:cinevault/core/performance.dart';
 import 'package:cinevault/library/library_repository.dart';
+import 'package:cinevault/models/watchlist_item.dart';
 import 'package:cinevault/providers/watchlist_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,40 @@ import 'support/memory_library_store.dart';
 import 'support/tmdb_fixture.dart';
 
 void main() {
+  testWidgets('detail selection and watchlist edits share the same status', (
+    tester,
+  ) async {
+    final store = MemoryLibraryStore();
+    await _mount(tester, store: store);
+    await tester.binding.handlePushRoute('/movie/27205');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Viewing status for Inception · Unmarked'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Liked It'));
+    await tester.pumpAndSettle();
+    expect(store.titles['movie-27205']?.status, WatchStatus.likedIt);
+    await tester.binding.handlePushRoute('/library/watchlist');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Liked It'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Viewing status for Inception · Liked It'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Loved It'));
+    await tester.pumpAndSettle();
+    expect(store.titles['movie-27205']?.status, WatchStatus.likedIt);
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(find.text('No saved titles match these filters.'), findsOneWidget);
+    await tester.binding.handlePushRoute('/movie/27205');
+    await tester.pumpAndSettle();
+    expect(
+      find.byTooltip('Viewing status for Inception · Loved It'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('desktop navigation remains exposed beside a nested route', (
     tester,
   ) async {

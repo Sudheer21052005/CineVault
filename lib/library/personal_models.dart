@@ -377,7 +377,7 @@ class LibraryBackup {
           'title': item.title,
           'poster': item.posterPath,
           'score': item.rating,
-          'status': item.status.name,
+          'status': item.status.storageKey,
           'rating': item.userRating,
           'notes': item.notes,
           'review': item.review,
@@ -408,9 +408,7 @@ class LibraryBackup {
   static WatchlistItem _watchlistItem(Json json) {
     final id = integer(json['id']);
     final type = MediaKind.parse(text(json['type']));
-    final status = WatchStatus.values
-        .where((value) => value.name == json['status'])
-        .firstOrNull;
+    final status = WatchStatus.tryParse(json['status']);
     if (id == null || id <= 0 || type == null || status == null) {
       throw const FormatException('Invalid watchlist record.');
     }
@@ -453,7 +451,7 @@ class LibraryBackup {
           item.userRating,
           item.notes,
           item.review,
-          item.status.name,
+          item.status.storageKey,
         ],
       for (final event in personal.diary.values)
         [

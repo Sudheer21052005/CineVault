@@ -45,7 +45,10 @@ void main() {
 
   test('watch status parsing safely defaults unknown values', () {
     expect(watchStatusFromString('watched'), WatchStatus.watched);
-    expect(watchStatusFromString('unknown'), WatchStatus.planToWatch);
+    expect(watchStatusFromString('planToWatch'), WatchStatus.wantToWatch);
+    expect(watchStatusFromString('watching'), WatchStatus.wantToWatch);
+    expect(watchStatusFromString('currentlyWatching'), WatchStatus.wantToWatch);
+    expect(watchStatusFromString('unknown'), WatchStatus.wantToWatch);
   });
 
   test('diary fields retain watched date, review, and genres', () {

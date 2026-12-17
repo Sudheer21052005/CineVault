@@ -16,7 +16,8 @@ const blue = Color(0xFF81AEFF);
 const primaryInk = Color(0xFF071426);
 const gold = Color(0xFFF5CC83);
 const watched = Color(0xFF70D8B1);
-const watching = Color(0xFFFFB767);
+const liked = Color(0xFFFFB767);
+const loved = Color(0xFFFF86AD);
 const danger = Color(0xFFFF9C9F);
 
 Duration cineMotion(BuildContext context, [int milliseconds = 190]) =>

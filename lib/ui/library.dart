@@ -14,68 +14,7 @@ import '../providers/watchlist_provider.dart';
 import 'about.dart';
 import 'artwork.dart';
 import 'design_system.dart';
-
-class LibraryTitleAction extends StatelessWidget {
-  const LibraryTitleAction({
-    required this.media,
-    this.compact = false,
-    this.shortLabel = false,
-    super.key,
-  });
-  final Media media;
-  final bool compact;
-  final bool shortLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final (ready, item) = context
-        .select<WatchlistProvider, (bool, WatchlistItem?)>(
-          (library) =>
-              (library.initialized, library.find(media.id, media.type)),
-        );
-    final label = item == null ? 'Add to watchlist' : 'Remove from watchlist';
-    final icon = item == null
-        ? Icons.bookmark_add_outlined
-        : Icons.bookmark_added_rounded;
-    VoidCallback? action;
-    if (ready) {
-      action = item == null
-          ? () => _save(context, media)
-          : () => _remove(context, item);
-    }
-    return compact
-        ? CineIconButton(
-            label: label,
-            icon: icon,
-            onPressed: action,
-            overlay: true,
-          )
-        : Tooltip(
-            message: label,
-            excludeFromSemantics: !shortLabel,
-            child: OutlinedButton.icon(
-              onPressed: action,
-              icon: CineStateIcon(icon, size: 19),
-              label: Text(shortLabel ? 'Watchlist' : label),
-              style: OutlinedButton.styleFrom(
-                backgroundColor: canvas.withValues(alpha: .77),
-              ),
-            ),
-          );
-  }
-}
-
-Future<void> _save(BuildContext context, Media media) async {
-  final library = context.read<WatchlistProvider>();
-  try {
-    await library.save(media);
-    if (context.mounted) _message(context, 'Added to your watchlist');
-  } catch (_) {
-    if (context.mounted) {
-      _message(context, 'Unable to save this title. Please retry.');
-    }
-  }
-}
+import 'viewing_status.dart';
 
 Future<void> _remove(BuildContext context, WatchlistItem item) async {
   final library = context.read<WatchlistProvider>();
@@ -132,18 +71,6 @@ Future<void> _edit(BuildContext context, WatchlistItem item) async {
     );
   }
 }
-
-String _statusLabel(WatchStatus status) => switch (status) {
-  WatchStatus.planToWatch => 'Plan to Watch',
-  WatchStatus.watching => 'Watching',
-  WatchStatus.watched => 'Watched',
-};
-
-Color _statusColor(WatchStatus status) => switch (status) {
-  WatchStatus.planToWatch => blue,
-  WatchStatus.watching => watching,
-  WatchStatus.watched => watched,
-};
 
 class _EditTitle extends StatefulWidget {
   const _EditTitle({required this.item});
@@ -224,25 +151,13 @@ class _EditTitleState extends State<_EditTitle> {
       children: [
         Text('Edit ${widget.item.title}', style: cineDisplay(29)),
         const SizedBox(height: 18),
-        DropdownButtonFormField<WatchStatus>(
-          initialValue: _status,
-          decoration: const InputDecoration(labelText: 'Viewing status'),
-          isExpanded: true,
-          items: WatchStatus.values
-              .map(
-                (status) => DropdownMenuItem(
-                  value: status,
-                  child: Text(_statusLabel(status)),
-                ),
-              )
-              .toList(),
+        ViewingStatusSelector(
+          title: widget.item.title,
+          value: _status,
           onChanged: _saving
               ? null
               : (status) => setState(() {
-                  if (status == null) return;
-                  if (status == WatchStatus.watched && _status != status) {
-                    _date ??= DateTime.now();
-                  }
+                  _date = status.watchedDateFrom(_status, _date);
                   _status = status;
                 }),
         ),
@@ -348,20 +263,21 @@ class _WatchlistPageState extends State<WatchlistPage> {
     final count = library.items.length;
     final query = _text.text.trim().toLowerCase();
     final items =
-        library.items.where((item) {
-          return (_status == null || item.status == _status) &&
-              item.title.toLowerCase().contains(query);
-        }).toList()..sort(
-          (a, b) => switch (_sort) {
-            _LibrarySort.recent => b.addedAt.compareTo(a.addedAt),
-            _LibrarySort.title => a.title.toLowerCase().compareTo(
-              b.title.toLowerCase(),
-            ),
-            _LibrarySort.rating => (b.userRating ?? 0).compareTo(
-              a.userRating ?? 0,
-            ),
-          },
-        );
+        library
+            .itemsForStatus(_status)
+            .where((item) => item.title.toLowerCase().contains(query))
+            .toList()
+          ..sort(
+            (a, b) => switch (_sort) {
+              _LibrarySort.recent => b.addedAt.compareTo(a.addedAt),
+              _LibrarySort.title => a.title.toLowerCase().compareTo(
+                b.title.toLowerCase(),
+              ),
+              _LibrarySort.rating => (b.userRating ?? 0).compareTo(
+                a.userRating ?? 0,
+              ),
+            },
+          );
     return CinePage(
       scrollKey: const PageStorageKey('watchlist'),
       slivers: [
@@ -431,7 +347,7 @@ class _WatchlistPageState extends State<WatchlistPage> {
               children: [
                 for (final status in [null, ...WatchStatus.values])
                   ChoiceChip(
-                    label: Text(status == null ? 'All' : _statusLabel(status)),
+                    label: Text(status == null ? 'All' : status.label),
                     selected: status == _status,
                     onSelected: (_) => setState(() => _status = status),
                   ),
@@ -503,7 +419,7 @@ class _LibraryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mobile = CineLayout.widthOf(context) == CineWidth.compact;
-    final color = _statusColor(item.status);
+    final color = item.status.color;
     return Material(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
@@ -556,8 +472,11 @@ class _LibraryRow extends StatelessWidget {
                           item.type == 'tv' ? 'TV show' : 'Movie',
                           style: const TextStyle(color: muted, fontSize: 12),
                         ),
+                        ExcludeSemantics(
+                          child: ViewingStatusIcon(item.status, size: 16),
+                        ),
                         Text(
-                          _statusLabel(item.status),
+                          item.status.label,
                           style: TextStyle(
                             color: color,
                             fontSize: 12,
@@ -668,12 +587,7 @@ class _Totals extends StatelessWidget {
               Icons.movie_creation_outlined,
             ),
             ('TV shows', library.countType('tv'), blue, Icons.tv_rounded),
-            (
-              'Watched',
-              library.statusCounts[WatchStatus.watched] ?? 0,
-              watched,
-              Icons.check_circle_outline,
-            ),
+            ('Watched', library.watchedCount, watched, Icons.thumb_up_rounded),
           ])
             SizedBox(
               width: width,
@@ -760,7 +674,7 @@ class _Breakdown extends StatelessWidget {
                             for (final status in WatchStatus.values)
                               if ((counts[status] ?? 0) > 0)
                                 PieChartSectionData(
-                                  color: _statusColor(status),
+                                  color: status.color,
                                   radius: 15,
                                   value: (counts[status] ?? 0).toDouble(),
                                   showTitle: false,
@@ -778,9 +692,9 @@ class _Breakdown extends StatelessWidget {
               padding: const EdgeInsets.only(top: 6),
               child: Row(
                 children: [
-                  Icon(Icons.circle, size: 10, color: _statusColor(status)),
+                  ExcludeSemantics(child: ViewingStatusIcon(status, size: 18)),
                   const SizedBox(width: 8),
-                  Expanded(child: Text(_statusLabel(status))),
+                  Expanded(child: Text(status.label)),
                   Text(
                     '${counts[status] ?? 0}',
                     style: const TextStyle(

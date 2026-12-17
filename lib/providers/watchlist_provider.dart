@@ -5,7 +5,7 @@ import '../library/library_repository.dart';
 import '../models/media.dart';
 import '../models/watchlist_item.dart';
 
-class WatchlistProvider extends ChangeNotifier {
+class WatchlistProvider extends ChangeNotifier implements ViewingStatuses {
   WatchlistProvider(this._library, this._performance);
 
   final LibraryRepository _library;
@@ -44,6 +44,17 @@ class WatchlistProvider extends ChangeNotifier {
 
   WatchlistItem? find(int id, String type) => _library.find(id, type);
 
+  @override
+  WatchStatus statusOf(int id, String type) => _library.statusOf(id, type);
+
+  @override
+  Future<void> setStatus(Media media, WatchStatus status) =>
+      _mutate(() => _library.setStatus(media, status));
+
+  @override
+  Iterable<WatchlistItem> itemsForStatus(WatchStatus? status) =>
+      _library.itemsForStatus(status);
+
   Future<void> save(Media media) => _mutate(() => _library.save(media));
 
   Future<void> update(WatchlistItem item, LibraryEdit edit) =>
@@ -72,10 +83,11 @@ class WatchlistProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Map<WatchStatus, int> get statusCounts => {
-    for (final status in WatchStatus.values)
-      status: items.where((item) => item.status == status).length,
-  };
+  @override
+  Map<WatchStatus, int> get statusCounts => _library.statusCounts;
+
+  @override
+  int get watchedCount => _library.watchedCount;
 
   int countType(String type) => items.where((item) => item.type == type).length;
 
@@ -83,7 +95,7 @@ class WatchlistProvider extends ChangeNotifier {
     final counts = <DateTime, int>{};
     for (final item in items) {
       final date = item.dateWatched;
-      if (date == null) continue;
+      if (date == null || !item.status.countsAsWatched) continue;
       final day = DateTime(date.year, date.month, date.day);
       counts[day] = (counts[day] ?? 0) + 1;
     }

@@ -5,7 +5,6 @@ import '../core/material.dart';
 import '../library/personal_insights.dart';
 import '../library/personal_library.dart';
 import '../library/personal_models.dart';
-import '../models/watchlist_item.dart';
 import '../providers/watchlist_provider.dart';
 import 'graph_widgets.dart';
 import 'media_sections.dart';
@@ -37,7 +36,6 @@ class _PersonalHomeState extends State<PersonalHome> {
   Widget build(BuildContext context) {
     final library = context.watch<PersonalLibrary?>();
     if (library == null || !library.ready) return const SizedBox.shrink();
-    final saved = context.watch<WatchlistProvider>().items;
     final state = library.state;
     final next = <String, (PersonalTitle, String)>{};
     for (final entry in seasonProgress(state, library.now())) {
@@ -49,25 +47,12 @@ class _PersonalHomeState extends State<PersonalHome> {
         );
       }
     }
-    final continuing = [
-      ...next.values.take(4),
-      for (final item
-          in saved
-              .where(
-                (item) =>
-                    item.status == WatchStatus.watching &&
-                    (item.type == 'movie' || item.type == 'tv') &&
-                    !next.containsKey('/${item.type}/${item.id}'),
-              )
-              .take(4))
-        (PersonalTitle.saved(item), 'Watching'),
-    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (continuing.isNotEmpty)
+        if (next.isNotEmpty)
           _group('Continue watching', [
-            for (final (title, reason) in continuing.take(4))
+            for (final (title, reason) in next.values.take(4))
               PersonalTile(title: title, subtitle: reason),
             const Align(
               alignment: Alignment.centerLeft,

@@ -132,15 +132,18 @@ class PersonalDiscovery {
     }
 
     for (final item in saved) {
-      if (MediaKind.parse(item.type) == null) continue;
+      if (MediaKind.parse(item.type) == null ||
+          item.status == WatchStatus.unmarked) {
+        continue;
+      }
       final rating = item.userRating;
       if (rating != null && rating < 3) continue;
       add(
         PersonalTitle.saved(item),
-        rating ?? (item.status == WatchStatus.watched ? 2.5 : 1),
+        rating ?? (item.status.countsAsWatched ? 2.5 : 1),
         rating != null
             ? 'Rated ${item.userRating!.toStringAsFixed(1)} stars'
-            : item.status == WatchStatus.watched
+            : item.status.countsAsWatched
             ? 'Watched'
             : 'Saved',
       );
@@ -203,7 +206,8 @@ class PersonalDiscovery {
     List<TasteSource> seeds,
   ) async {
     final excluded = {
-      for (final item in saved) '/${item.type}/${item.id}',
+      for (final item in saved)
+        if (item.status != WatchStatus.unmarked) '/${item.type}/${item.id}',
       ...state.hidden.keys,
       ...state.favorites.keys,
       for (final event in state.diary.values) event.title.key,
@@ -356,7 +360,11 @@ class PersonalStats {
     }
     for (final item in library) {
       final day = item.dateWatched;
-      if (day == null || MediaKind.parse(item.type) == null) continue;
+      if (day == null ||
+          !item.status.countsAsWatched ||
+          MediaKind.parse(item.type) == null) {
+        continue;
+      }
       final title = PersonalTitle.saved(item);
       if (!logged.contains('${title.key}:${calendarDay(day)}')) {
         _track(title, day);

@@ -1,12 +1,36 @@
 import 'package:hive/hive.dart';
 
-enum WatchStatus { planToWatch, watching, watched }
+enum WatchStatus {
+  unmarked('unmarked'),
+  wantToWatch('planToWatch'),
+  watched('watched', countsAsWatched: true),
+  likedIt('likedIt', countsAsWatched: true),
+  lovedIt('lovedIt', countsAsWatched: true);
+
+  const WatchStatus(this.storageKey, {this.countsAsWatched = false});
+
+  // Stable across Hive and v1 backups, independent of UI labels.
+  final String storageKey;
+  final bool countsAsWatched;
+
+  /// Suggest today only on entry into a watched state. Changing a reaction
+  /// preserves both historical dates and dates the user explicitly cleared.
+  DateTime? watchedDateFrom(WatchStatus previous, DateTime? date) =>
+      date ??
+      (countsAsWatched && !previous.countsAsWatched ? DateTime.now() : null);
+
+  static WatchStatus? tryParse(Object? value) {
+    // An unfinished title is still saved. Episode marks live separately.
+    if (value == 'watching' || value == 'currentlyWatching') return wantToWatch;
+    for (final status in values) {
+      if (value == status.storageKey || value == status.name) return status;
+    }
+    return null;
+  }
+}
 
 WatchStatus watchStatusFromString(String value) =>
-    WatchStatus.values.firstWhere(
-      (status) => status.name == value,
-      orElse: () => WatchStatus.planToWatch,
-    );
+    WatchStatus.tryParse(value) ?? WatchStatus.wantToWatch;
 
 class WatchlistItem {
   WatchlistItem({
@@ -15,7 +39,7 @@ class WatchlistItem {
     required this.title,
     this.posterPath,
     this.rating = 0,
-    this.status = WatchStatus.planToWatch,
+    this.status = WatchStatus.wantToWatch,
     this.userRating,
     this.notes = '',
     this.review = '',
@@ -94,7 +118,7 @@ class WatchlistItemAdapter extends TypeAdapter<WatchlistItem> {
       ..writeString(item.title)
       ..writeString(item.posterPath ?? '')
       ..writeDouble(item.rating)
-      ..writeString(item.status.name)
+      ..writeString(item.status.storageKey)
       ..write(item.userRating)
       ..writeString(item.notes)
       ..writeInt(item.addedAt.millisecondsSinceEpoch)

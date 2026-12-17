@@ -21,7 +21,17 @@ abstract interface class LibraryStore {
   Future<void> unlock(String id);
 }
 
-class LibraryRepository {
+/// Title status is independent of diary events, episode marks and favorites.
+/// Reads reflect committed writes only. Missing titles are unmarked.
+abstract interface class ViewingStatuses {
+  WatchStatus statusOf(int id, String type);
+  Future<void> setStatus(Media media, WatchStatus status);
+  Iterable<WatchlistItem> itemsForStatus(WatchStatus? status);
+  int get watchedCount;
+  Map<WatchStatus, int> get statusCounts;
+}
+
+class LibraryRepository implements ViewingStatuses {
   LibraryRepository(this._store);
 
   final LibraryStore _store;
@@ -34,6 +44,30 @@ class LibraryRepository {
   List<WatchlistItem> get items => List.unmodifiable(_items.values);
   Set<String> get achievements => Set.unmodifiable(_achievements);
   WatchlistItem? find(int id, String type) => _items['$type-$id'];
+
+  @override
+  WatchStatus statusOf(int id, String type) =>
+      find(id, type)?.status ?? WatchStatus.unmarked;
+
+  @override
+  Iterable<WatchlistItem> itemsForStatus(WatchStatus? status) =>
+      _items.values.where((item) => status == null || item.status == status);
+
+  // Count the keyed title records, never diary entries or status transitions.
+  Iterable<WatchlistItem> get _watched =>
+      _items.values.where((item) => item.status.countsAsWatched);
+
+  @override
+  int get watchedCount => _watched.length;
+
+  @override
+  Map<WatchStatus, int> get statusCounts {
+    final counts = {for (final status in WatchStatus.values) status: 0};
+    for (final item in _items.values) {
+      counts[item.status] = counts[item.status]! + 1;
+    }
+    return counts;
+  }
 
   // A failed mutation must complete for its caller without breaking the queue.
   Future<void> _serialize(Future<void> Function() operation) {
@@ -56,21 +90,44 @@ class LibraryRepository {
     await _reconcileAchievements();
   });
 
-  Future<void> save(Media media) => _serialize(() async {
+  Future<void> save(Media media) =>
+      _setStatus(media, WatchStatus.wantToWatch, onlyIfUnmarked: true);
+
+  @override
+  Future<void> setStatus(Media media, WatchStatus status) =>
+      _setStatus(media, status);
+
+  Future<void> _setStatus(
+    Media media,
+    WatchStatus status, {
+    bool onlyIfUnmarked = false,
+  }) => _serialize(() async {
     _requireReady();
-    if (!_items.containsKey(media.key)) {
-      final item = WatchlistItem(
+    if (media.id <= 0 || (media.type != 'movie' && media.type != 'tv')) {
+      throw ArgumentError('Expected a movie or TV show.');
+    }
+    final current = _items[media.key];
+    final previous = current?.status ?? WatchStatus.unmarked;
+    if ((onlyIfUnmarked && previous != WatchStatus.unmarked) ||
+        previous == status) {
+      return;
+    }
+    await _commitTitle(
+      WatchlistItem(
         id: media.id,
         type: media.type,
-        title: media.title,
-        posterPath: media.posterPath,
-        rating: media.rating,
-        genres: media.genres,
-      );
-      await _store.put(item);
-      _items[item.key] = item;
-    }
-    await _reconcileAchievements();
+        title: current?.title ?? media.title,
+        posterPath: current?.posterPath ?? media.posterPath,
+        rating: current?.rating ?? media.rating,
+        genres: current?.genres ?? media.genres,
+        addedAt: current?.addedAt,
+        status: status,
+        userRating: current?.userRating,
+        notes: current?.notes ?? '',
+        review: current?.review ?? '',
+        dateWatched: status.watchedDateFrom(previous, current?.dateWatched),
+      ),
+    );
   });
 
   Future<void> update(WatchlistItem original, LibraryEdit edit) => _serialize(
@@ -100,11 +157,25 @@ class LibraryRepository {
             ? current.dateWatched
             : edit.watchedDate,
       );
-      await _store.put(next);
-      _items[next.key] = next;
-      await _reconcileAchievements();
+      await _commitTitle(next);
     },
   );
+
+  Future<void> _commitTitle(WatchlistItem next) async {
+    // Clearing a mark must never delete a personal annotation or date.
+    if (next.status == WatchStatus.unmarked &&
+        next.userRating == null &&
+        next.notes.isEmpty &&
+        next.review.isEmpty &&
+        next.dateWatched == null) {
+      await _store.delete(next.key);
+      _items.remove(next.key);
+    } else {
+      await _store.put(next);
+      _items[next.key] = next;
+    }
+    await _reconcileAchievements();
+  }
 
   Future<void> remove(WatchlistItem item) => _serialize(() async {
     _requireReady();
@@ -134,9 +205,7 @@ class LibraryRepository {
   });
 
   Future<void> _reconcileAchievements() async {
-    final watched = _items.values
-        .where((item) => item.status == WatchStatus.watched)
-        .toList();
+    final watched = _watched.toList();
     final rules = {
       'first-watch': watched.isNotEmpty,
       'ten-watched': watched.length >= 10,

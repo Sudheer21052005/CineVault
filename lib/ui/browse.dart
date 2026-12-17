@@ -16,7 +16,7 @@ import 'personal_home.dart';
 import 'artwork.dart';
 import 'catalogue_widgets.dart';
 import 'design_system.dart';
-import 'library.dart';
+import 'viewing_status.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
