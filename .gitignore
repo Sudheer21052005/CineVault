@@ -33,6 +33,9 @@ coverage/
 /coverage/
 
 # Environment and Secrets
+.netlify/
+*.p12
+*.pfx
 .env*
 !.env.example
 *.key

@@ -1,10 +1,22 @@
 # CineVault
 
-CineVault brings cinema discovery, an interconnected movie and TV catalogue, and a personal viewing library to a single Flutter app. It uses a blue-and-gold interface with responsive desktop, tablet, and phone navigation.
+Browse movies, TV shows and the people behind them. Track what you watch, explore shared credits and keep your library on your own device.
 
-[Desktop catalogue](docs/screenshots/phase2/after-home-1440.jpg) · [Movie details on mobile](docs/screenshots/phase6/phone-detail.jpg) · [Fullscreen artwork](docs/screenshots/phase6/desktop-viewer.jpg) · [Personal library on Android](docs/screenshots/phase4/android-overview.jpg)
+**[Open CineVault](https://cinevault-explore.netlify.app)** · [Download v1.0.0](https://github.com/nascent-sky/CineVault/releases/tag/v1.0.0) · [Release checksums](https://github.com/nascent-sky/CineVault/releases/download/v1.0.0/SHA256SUMS.txt)
 
-![CineVault Home with featured artwork and curated shelves](docs/screenshots/phase2/after-home-1440.jpg)
+![Christopher Nolan’s career highlights](docs/screenshots/phase10/desktop-profile.jpg)
+
+## Install CineVault
+
+- **Web** — Open [CineVault](https://cinevault-explore.netlify.app) in a modern browser. Use the same browser profile to return to your library.
+- **Android** — Download [CineVault-Android.apk](https://github.com/nascent-sky/CineVault/releases/download/v1.0.0/CineVault-Android.apk), open it and follow the installation prompts. If replacing a debug-signed build, export a JSON backup first. Android may require uninstalling that older build, which removes local data. Import the backup after installation.
+- **Windows x64** — Download [CineVault-Windows-x64.zip](https://github.com/nascent-sky/CineVault/releases/download/v1.0.0/CineVault-Windows-x64.zip), extract the entire archive and launch `cinevault.exe`. Keep the DLLs and data folder alongside it.
+
+The catalogue needs an internet connection. Each installation has its own local library. Transfer it between devices using JSON export and import.
+
+| People Explorer | Shared productions | Light appearance |
+| --- | --- | --- |
+| ![Browse people](docs/screenshots/phase10/android-people.jpg) | ![Explore collaborations](docs/screenshots/phase10/android-shared.jpg) | ![Profile and Known for](docs/screenshots/phase10/android-brown.jpg) |
 
 ## What you can do
 
@@ -63,20 +75,11 @@ Older Watching and Plan to Watch entries open as Want to Watch. Continue watchin
 Use Flutter 3.50.1 with Dart 3.14.0 to reproduce the verified builds. Install the platform toolchain listed by `flutter doctor -v`.
 
 ```sh
-git clone https://github.com/Sudheer21052005/CineVault.git
+git clone https://github.com/nascent-sky/CineVault.git
 cd CineVault
 ```
 
-**Before merge**, fetch and check out `feature/ui-redesign` from the contributor fork to test the upgrade.
-
-```sh
-git fetch https://github.com/nascent-sky/CineVault.git feature/ui-redesign
-git switch -c feature/ui-redesign FETCH_HEAD
-```
-
-**After merge**, use the upstream `main` branch. If you already cloned upstream, update your local `main` before continuing.
-
-For either checkout, run `flutter pub get` from the repository root. Copy [.env.example](.env.example) to `.env` and set `TMDB_API_KEY` to your own TMDB v3 API key. [TMDB registration and authentication](https://developer.themoviedb.org/docs/authentication-application)
+Run `flutter pub get` from the repository root. Copy [.env.example](.env.example) to `.env` and set `TMDB_API_KEY` to your own TMDB v3 API key. [TMDB registration and authentication](https://developer.themoviedb.org/docs/authentication-application)
 
 Plain `flutter run` does not load `.env`, so live TMDB catalogue access is unavailable even if the file exists. Use this command for normal development with live access.
 
@@ -92,7 +95,7 @@ flutter run -d windows --dart-define-from-file=.env
 flutter run -d <android-device-id> --dart-define-from-file=.env
 ```
 
-`.env` is ignored by Git and excluded from Flutter assets. Passing `--dart-define-from-file=.env` makes the supplied key extractable from that local build. Keep key-bearing builds private. A public build with managed live credentials needs an approved distribution design.
+`.env` is ignored by Git and excluded from Flutter assets. Passing `--dart-define-from-file=.env` makes the supplied key extractable from that local build. Public releases use this direct client integration. Never include signing credentials in Dart defines.
 
 ## Build and verify
 
@@ -101,14 +104,14 @@ flutter analyze
 flutter test
 ```
 
-### Private release builds with live TMDB access
+### Release builds with live TMDB access
 
 Run these commands from the repository root with your configured `.env`.
 
 ```sh
 flutter build apk --release --dart-define-from-file=.env
 flutter build windows --release --dart-define-from-file=.env
-flutter build web --release --dart-define-from-file=.env
+flutter build web --release --no-web-resources-cdn --dart-define-from-file=.env
 ```
 
 | Platform | Release output |
@@ -148,11 +151,13 @@ The default Android APK uses debug signing for local QA. Supply an ignored `andr
 
 On hardware-accelerated Chrome, fresh title metadata improved from 169.3 to 133.1 ms at p95. The median share of animation callbacks over 16.7 ms during sustained scrolling fell from 3.36% to 2.72%. Cold Home p95 increased from 621.9 to 712.3 ms on the same test host. [Phase 5 results and reproduction](docs/PHASE5_RESULTS.md)
 
-[Upgrade roadmap](docs/UPGRADE_PLAN.md) · [Phase 6 visual verification](docs/PHASE6_RESULTS.md) · [Pull request summary for reviewers](docs/PULL_REQUEST_SUMMARY.md)
+[Upgrade roadmap](docs/UPGRADE_PLAN.md) · [Phase 6 visual verification](docs/PHASE6_RESULTS.md)
 
 ## Credits
 
-Developed by **Sudheer Prajapati**. [Original author on GitHub](https://github.com/Sudheer21052005)
+**Original Developer** — [Sudheer Prajapati](https://github.com/Sudheer21052005)
+
+**Development, Redesign & Maintenance** — [Navneet (nascent-sky)](https://github.com/nascent-sky)
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. Catalogue data and imagery come from [The Movie Database](https://www.themoviedb.org/). Regional viewing availability is supplied by JustWatch via TMDB.
 

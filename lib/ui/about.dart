@@ -12,7 +12,9 @@ void showCineAbout(BuildContext context) => showAboutDialog(
     height: 48,
   ),
   children: [
-    const Text('Developed by Sudheer Prajapati'),
+    const Text('Original Developer: Sudheer Prajapati'),
+    const SizedBox(height: 6),
+    const Text('Development, Redesign & Maintenance: Navneet (nascent-sky)'),
     const SizedBox(height: 10),
     const Text(
       'This product uses the TMDB API but is not endorsed or certified by TMDB.',
