@@ -14,6 +14,7 @@ import '../models/media.dart';
 import '../models/watchlist_item.dart';
 import '../providers/watchlist_provider.dart';
 import 'about.dart';
+import 'device_key.dart';
 import 'artwork.dart';
 import 'catalogue_widgets.dart';
 import 'personal_page.dart' show personalViews;
@@ -703,6 +704,16 @@ class _LibraryLinks extends StatelessWidget {
                       value: view,
                       child: Text(personalViews[view]!),
                     ),
+                if (DeviceKey.enabled)
+                  PopupMenuItem(
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (dialog) => DeviceKey(
+                        onDone: () => Navigator.pop(dialog),
+                      ),
+                    ),
+                    child: const Text('TMDB API key'),
+                  ),
                 if (compact)
                   PopupMenuItem(
                     onTap: () => showCineAbout(context),

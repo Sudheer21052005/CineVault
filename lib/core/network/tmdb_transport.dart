@@ -29,7 +29,7 @@ class TmdbException implements Exception {
 
   @override
   String toString() => switch (kind) {
-    TmdbErrorKind.configuration => 'TMDB is unconfigured. Run with --dart-define-from-file=.env for live catalogue access.',
+    TmdbErrorKind.configuration => 'Configure your TMDB API key in My Library or use --dart-define-from-file=.env for development.',
     TmdbErrorKind.unauthorized => 'TMDB rejected the configured credentials.',
     TmdbErrorKind.notFound => 'This title could not be found.',
     TmdbErrorKind.rateLimited => 'TMDB is busy. Please try again shortly.',
@@ -46,7 +46,7 @@ class TmdbTransport {
   TmdbTransport({
     required this._credential,
     required this._performance,
-    this.useProxy = false,
+    this.webEndpoint,
     http.Client? client,
     CatalogueCache? durableCache,
     DateTime Function()? now,
@@ -66,7 +66,12 @@ class TmdbTransport {
 
   final Future<String> Function() _credential;
   final AppPerformance _performance;
-  final bool useProxy;
+  final Uri? webEndpoint;
+
+  static Uri get catalogueFunction => Uri.https(
+    'cinevault-explore.netlify.app',
+    '/.netlify/functions/tmdb',
+  );
   final http.Client _client;
   final CatalogueCache? _durable;
   final DateTime Function() _now;
@@ -206,12 +211,8 @@ class TmdbTransport {
     var outcome = PerfOutcome.failure;
     try {
       final Uri uri;
-      if (useProxy) {
-        uri = Uri.https(
-          'cinevault-explore.netlify.app',
-          '/.netlify/functions/tmdb',
-          {...parameters, 'path': path},
-        );
+      if (webEndpoint case final endpoint?) {
+        uri = endpoint.replace(queryParameters: {...parameters, 'path': path});
       } else {
         final credential = (await _credential()).trim();
         if (credential.isEmpty || credential == 'YOUR_TMDB_API_KEY') {

@@ -15,9 +15,9 @@ void main() {
   const credential = 'fixture-credential-never-recorded';
   const area = PerfArea.popular;
 
-  test('release requests use the catalogue function without credentials', () async {
+  test('web release requests use the catalogue function without credentials', () async {
     final transport = TmdbTransport(
-      useProxy: true,
+      webEndpoint: TmdbTransport.catalogueFunction,
       credential: () async => fail('Release must not load a key'),
       performance: AppPerformance(),
       client: MockClient((request) async {
@@ -37,6 +37,21 @@ void main() {
       operation: area,
       query: {'query': 'A & B', 'api_key': credential},
     );
+  });
+
+  test('native requests go directly to TMDB with the device key', () async {
+    final transport = TmdbTransport(
+      credential: () async => credential,
+      performance: AppPerformance(),
+      client: MockClient((request) async {
+        expect(request.url.origin, 'https://api.themoviedb.org');
+        expect(request.url.path, '/3/movie/27205');
+        expect(request.url.queryParameters['api_key'], credential);
+        return http.Response('{"id":27205}', 200);
+      }),
+    );
+    addTearDown(transport.close);
+    await transport.get('/movie/27205', operation: area);
   });
 
   test('deduplicates in flight, keys by request independent of ordering, and bounds cache', () async {
