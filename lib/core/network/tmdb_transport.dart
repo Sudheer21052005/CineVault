@@ -46,6 +46,7 @@ class TmdbTransport {
   TmdbTransport({
     required this._credential,
     required this._performance,
+    this.useProxy = false,
     http.Client? client,
     CatalogueCache? durableCache,
     DateTime Function()? now,
@@ -65,6 +66,7 @@ class TmdbTransport {
 
   final Future<String> Function() _credential;
   final AppPerformance _performance;
+  final bool useProxy;
   final http.Client _client;
   final CatalogueCache? _durable;
   final DateTime Function() _now;
@@ -203,14 +205,23 @@ class TmdbTransport {
     int? bytes;
     var outcome = PerfOutcome.failure;
     try {
-      final credential = (await _credential()).trim();
-      if (credential.isEmpty || credential == 'YOUR_TMDB_API_KEY') {
-        throw const TmdbException(TmdbErrorKind.configuration);
+      final Uri uri;
+      if (useProxy) {
+        uri = Uri.https(
+          'cinevault-explore.netlify.app',
+          '/.netlify/functions/tmdb',
+          {...parameters, 'path': path},
+        );
+      } else {
+        final credential = (await _credential()).trim();
+        if (credential.isEmpty || credential == 'YOUR_TMDB_API_KEY') {
+          throw const TmdbException(TmdbErrorKind.configuration);
+        }
+        uri = Uri.https('api.themoviedb.org', '/3$path', {
+          ...parameters,
+          'api_key': credential,
+        });
       }
-      final uri = Uri.https('api.themoviedb.org', '/3$path', {
-        ...parameters,
-        'api_key': credential,
-      });
       for (;;) {
         final remaining = requestBudget - watch.elapsed;
         final cooldown = _cooldownUntil?.difference(_now()) ?? Duration.zero;

@@ -15,6 +15,30 @@ void main() {
   const credential = 'fixture-credential-never-recorded';
   const area = PerfArea.popular;
 
+  test('release requests use the catalogue function without credentials', () async {
+    final transport = TmdbTransport(
+      useProxy: true,
+      credential: () async => fail('Release must not load a key'),
+      performance: AppPerformance(),
+      client: MockClient((request) async {
+        expect(request.url.origin, 'https://cinevault-explore.netlify.app');
+        expect(request.url.path, '/.netlify/functions/tmdb');
+        expect(request.url.queryParameters, {
+          'language': 'en-US',
+          'path': '/search/movie',
+          'query': 'A & B',
+        });
+        return http.Response('{"results":[]}', 200);
+      }),
+    );
+    addTearDown(transport.close);
+    await transport.get(
+      '/search/movie',
+      operation: area,
+      query: {'query': 'A & B', 'api_key': credential},
+    );
+  });
+
   test('deduplicates in flight, keys by request independent of ordering, and bounds cache', () async {
     var requests = 0;
     var now = DateTime.utc(2026, 11, 27);

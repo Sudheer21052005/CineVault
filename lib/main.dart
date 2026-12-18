@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'app/application.dart';
@@ -26,7 +26,9 @@ void main() {
   final performance = AppPerformance();
   final catalogue = CatalogueRepository(
     TmdbTransport(
-      credential: () async => const String.fromEnvironment('TMDB_API_KEY'),
+      useProxy: kReleaseMode,
+      credential: () async =>
+          kReleaseMode ? '' : const String.fromEnvironment('TMDB_API_KEY'),
       performance: performance,
       durableCache: HiveCatalogueCache(
         initialize: initializeHive,

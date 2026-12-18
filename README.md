@@ -2,15 +2,15 @@
 
 Browse movies, TV shows and the people behind them. Track what you watch, explore shared credits and keep your library on your own device.
 
-**[Open CineVault](https://cinevault-explore.netlify.app)** · [Download v1.0.0](https://github.com/nascent-sky/CineVault/releases/tag/v1.0.0) · [Release checksums](https://github.com/nascent-sky/CineVault/releases/download/v1.0.0/SHA256SUMS.txt)
+**[Open CineVault](https://cinevault-explore.netlify.app)** · [Download v1.0.1](https://github.com/nascent-sky/CineVault/releases/tag/v1.0.1) · [Release checksums](https://github.com/nascent-sky/CineVault/releases/download/v1.0.1/SHA256SUMS.txt)
 
 ![Christopher Nolan’s career highlights](docs/screenshots/phase10/desktop-profile.jpg)
 
 ## Install CineVault
 
 - **Web** — Open [CineVault](https://cinevault-explore.netlify.app) in a modern browser. Use the same browser profile to return to your library.
-- **Android** — Download [CineVault-Android.apk](https://github.com/nascent-sky/CineVault/releases/download/v1.0.0/CineVault-Android.apk), open it and follow the installation prompts. If replacing a debug-signed build, export a JSON backup first. Android may require uninstalling that older build, which removes local data. Import the backup after installation.
-- **Windows x64** — Download [CineVault-Windows-x64.zip](https://github.com/nascent-sky/CineVault/releases/download/v1.0.0/CineVault-Windows-x64.zip), extract the entire archive and launch `cinevault.exe`. Keep the DLLs and data folder alongside it.
+- **Android** — Download [CineVault-Android.apk](https://github.com/nascent-sky/CineVault/releases/download/v1.0.1/CineVault-Android.apk), open it and follow the installation prompts. If replacing a debug-signed build, export a JSON backup first. Android may require uninstalling that older build, which removes local data. Import the backup after installation.
+- **Windows x64** — Download [CineVault-Windows-x64.zip](https://github.com/nascent-sky/CineVault/releases/download/v1.0.1/CineVault-Windows-x64.zip), extract the entire archive and launch `cinevault.exe`. Keep the DLLs and data folder alongside it.
 
 The catalogue needs an internet connection. Each installation has its own local library. Transfer it between devices using JSON export and import.
 
@@ -95,7 +95,7 @@ flutter run -d windows --dart-define-from-file=.env
 flutter run -d <android-device-id> --dart-define-from-file=.env
 ```
 
-`.env` is ignored by Git and excluded from Flutter assets. Passing `--dart-define-from-file=.env` makes the supplied key extractable from that local build. Public releases use this direct client integration. Never include signing credentials in Dart defines.
+`.env` is ignored by Git and excluded from Flutter assets. Passing `--dart-define-from-file=.env` makes the supplied key extractable from that local build. Release builds use the public CineVault catalogue function. Never include signing credentials in Dart defines.
 
 ## Build and verify
 
@@ -106,12 +106,13 @@ flutter test
 
 ### Release builds with live TMDB access
 
-Run these commands from the repository root with your configured `.env`.
+Release builds use `https://cinevault-explore.netlify.app/.netlify/functions/tmdb`. Set `TMDB_API_KEY` in the Netlify production environment for the function. Build without local credentials and deploy the web directory and function together.
 
 ```sh
-flutter build apk --release --dart-define-from-file=.env
-flutter build windows --release --dart-define-from-file=.env
-flutter build web --release --no-web-resources-cdn --dart-define-from-file=.env
+flutter build apk --release
+flutter build windows --release
+flutter build web --release --no-web-resources-cdn
+netlify deploy --prod --no-build --dir build/web --functions netlify/functions
 ```
 
 | Platform | Release output |
@@ -119,16 +120,6 @@ flutter build web --release --no-web-resources-cdn --dart-define-from-file=.env
 | Android | `build/app/outputs/flutter-apk/app-release.apk` |
 | Windows x64 | `build/windows/x64/runner/Release/cinevault.exe` and its companion files in the same directory |
 | Web | `build/web/` served over HTTP |
-
-### Credential-free release builds
-
-These commands omit the TMDB key. Live catalogue access is unavailable and the local library remains usable. Both types of build use the output paths above, so save a copy before building the other variant if you need both.
-
-```sh
-flutter build web --release --no-web-resources-cdn
-flutter build apk --release
-flutter build windows --release
-```
 
 The default Android APK uses debug signing for local QA. Supply an ignored `android/key.properties` with `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` for production signing. Resolve a relative `storeFile` from `android/`. Set `CINEVAULT_REQUIRE_RELEASE_SIGNING=true` in the build environment to fail if production signing credentials are missing. Keep signing files outside version control.
 
