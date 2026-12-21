@@ -12,11 +12,16 @@ import '../catalogue/entity_ref.dart';
 import '../catalogue/paged_controller.dart';
 import '../core/material.dart';
 import '../models/media.dart';
+import '../providers/browsing_preferences.dart';
+import 'quick_log.dart';
 import 'personal_home.dart';
 import 'artwork.dart';
 import 'catalogue_widgets.dart';
 import 'design_system.dart';
-import 'library.dart';
+import 'viewing_status.dart';
+
+// The captions and controls over photography always sit on a dark scrim.
+final _cinemaTheme = cineTheme();
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -53,7 +58,14 @@ class _HomePageState extends State<HomePage> {
     onRefresh: _refresh,
     scrollKey: const PageStorageKey('home'),
     slivers: [
-      CineSliver(top: 20, bottom: 24, child: _FeaturedCarousel(key: _feature)),
+      CineSliver(
+        top: 20,
+        bottom: 24,
+        child: Theme(
+          data: _cinemaTheme,
+          child: _FeaturedCarousel(key: _feature),
+        ),
+      ),
       const CineSliver(bottom: 24, child: _BrowseLinks()),
       SliverPadding(
         padding: EdgeInsets.symmetric(horizontal: CineLayout.gutterOf(context)),
@@ -339,7 +351,11 @@ class _FeaturedCarouselState extends State<_FeaturedCarousel> {
                                         '${_current + 1} / ${_items.length}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: cineLabel(color: ink, size: 11),
+                                        style: cineLabel(
+                                          context,
+                                          color: context.cine.ink,
+                                          size: 11,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -414,7 +430,7 @@ class _FeatureFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final (path, kind) = _featuredImage(media, compact);
     return DecoratedBox(
-      decoration: const BoxDecoration(color: surface),
+      decoration: BoxDecoration(color: context.cine.surface),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -424,27 +440,27 @@ class _FeatureFrame extends StatelessWidget {
             alignment: const Alignment(0, -.38),
             onReady: onReady,
           ),
-          const DecoratedBox(
+          DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
                   Colors.transparent,
-                  Color(0x40090C13),
-                  Color(0xFF090C13),
+                  CineColors.scrim.withAlpha(0x40),
+                  CineColors.scrim,
                 ],
                 stops: [0, .37, .99],
               ),
             ),
           ),
           if (!compact)
-            const DecoratedBox(
+            DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    Color(0xF0090C13),
-                    Color(0xAA090C13),
+                    CineColors.scrim.withAlpha(0xF0),
+                    CineColors.scrim.withAlpha(0xAA),
                     Colors.transparent,
                   ],
                   stops: [0, .37, .87],
@@ -465,14 +481,18 @@ class _FeatureFrame extends StatelessWidget {
                   children: [
                     Text(
                       media.isMovie ? 'FEATURED FILM' : 'FEATURED SERIES',
-                      style: cineLabel(color: gold, size: 11),
+                      style: cineLabel(
+                        context,
+                        color: context.cine.gold,
+                        size: 11,
+                      ),
                     ),
                     const SizedBox(height: 9),
                     Text(
                       media.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: cineDisplay(compact ? 34 : 55),
+                      style: cineDisplay(context, compact ? 34 : 55),
                     ),
                     const SizedBox(height: 9),
                     Wrap(
@@ -482,9 +502,9 @@ class _FeatureFrame extends StatelessWidget {
                       children: [
                         Text(
                           media.year,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.w800,
-                            color: ink,
+                            color: context.cine.ink,
                           ),
                         ),
                         if (media.rating > 0) CineScore(media.rating),
@@ -497,8 +517,8 @@ class _FeatureFrame extends StatelessWidget {
                           media.overview,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: ink,
+                          style: TextStyle(
+                            color: context.cine.ink,
                             fontSize: 14,
                             height: 1.5,
                           ),
@@ -520,7 +540,7 @@ class _FeatureFrame extends StatelessWidget {
                           ),
                           label: const Text('View details'),
                         ),
-                        LibraryTitleAction(media: media, compact: compact),
+                        TitleStatusSelector(media: media, compact: compact),
                       ],
                     ),
                   ],
@@ -538,23 +558,92 @@ class DiscoverPage extends StatelessWidget {
   const DiscoverPage({super.key});
 
   @override
-  Widget build(BuildContext context) => const CinePage(
-    scrollKey: PageStorageKey('discover'),
+  Widget build(BuildContext context) => CinePage(
+    scrollKey: const PageStorageKey('discover'),
     slivers: [
       CineSliver(
         top: 25,
-        bottom: 20,
+        bottom: 18,
         child: CineHeading(
           'Discover',
-          subtitle:
-              'Explore movies, television, and what’s playing in cinemas.',
+          subtitle: 'Explore movies, TV shows and the people behind them.',
+          action: FilledButton.icon(
+            onPressed: () =>
+                CineNavigation.of(context)
+                    .open(context, const AdvancedRoute(defaultDiscovery)),
+            icon: const Icon(Icons.tune_rounded, size: 20),
+            label: const Text('Advanced Discover'),
+          ),
         ),
       ),
-      CineSliver(bottom: 24, child: _BrowseLinks()),
-      CineSliver(bottom: 26, child: _SpotlightPair()),
-      CineSliver(bottom: 30, child: GenreLinks()),
-      CineSliver(bottom: 26, child: FeedShelf(feed: CatalogueFeed.trending)),
-      CineSliver(child: FeedShelf(feed: CatalogueFeed.tvOnAir)),
+      CineSliver(
+        bottom: 20,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            const _BrowseLinks(),
+            ActionChip(
+              avatar: const Icon(Icons.people_outline_rounded, size: 18),
+              label: const Text('People'),
+              onPressed: () =>
+                  CineNavigation.of(context).open(context, const PeopleRoute()),
+            ),
+          ],
+        ),
+      ),
+      CineSliver(
+        bottom: 22,
+        child: Theme(data: _cinemaTheme, child: const _SpotlightPair()),
+      ),
+      CineSliver(
+        bottom: 26,
+        child: Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            for (final kind in MediaKind.values)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.event_outlined, size: 18),
+                label: Text(
+                  kind == MediaKind.movie
+                      ? 'Upcoming Movies'
+                      : 'Upcoming TV Shows',
+                ),
+                onPressed: () => CineNavigation.of(context).open(
+                  context,
+                  AdvancedRoute(
+                    DiscoveryQuery(
+                      kind: kind,
+                      availability: Availability.upcoming,
+                    ),
+                  ),
+                ),
+              ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.new_releases_outlined, size: 18),
+              label: const Text('Recently Released'),
+              onPressed: () =>
+                  CineNavigation.of(context)
+                      .open(context, const FeedRoute(CatalogueFeed.recent)),
+            ),
+          ],
+        ),
+      ),
+      const CineSliver(bottom: 30, child: GenreLinks()),
+      const CineSliver(
+        bottom: 26,
+        child: FeedShelf(feed: CatalogueFeed.trending),
+      ),
+      const CineSliver(
+        bottom: 26,
+        child: FeedShelf(feed: CatalogueFeed.upcoming),
+      ),
+      const CineSliver(
+        bottom: 26,
+        child: FeedShelf(feed: CatalogueFeed.upcomingTv),
+      ),
+      const CineSliver(child: FeedShelf(feed: CatalogueFeed.tvOnAir)),
     ],
   );
 }
@@ -625,8 +714,8 @@ class _BrowseSpotlightState extends State<_BrowseSpotlight> {
           items.where((item) => item.backdropPath != null).firstOrNull ??
           items.firstOrNull;
       final path = media?.backdropPath;
-      return Material(
-        color: surface,
+      final spotlight = Material(
+        color: context.cine.surface,
         clipBehavior: Clip.antiAlias,
         borderRadius: BorderRadius.circular(16),
         child: SizedBox(
@@ -641,12 +730,15 @@ class _BrowseSpotlightState extends State<_BrowseSpotlight> {
                 kind: path == null ? ArtworkKind.poster : ArtworkKind.backdrop,
                 alignment: const Alignment(.18, -.23),
               ),
-              const DecoratedBox(
+              DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Color(0xF5090C13)],
+                    colors: [
+                      Colors.transparent,
+                      CineColors.scrim.withAlpha(0xF5),
+                    ],
                   ),
                 ),
               ),
@@ -664,14 +756,17 @@ class _BrowseSpotlightState extends State<_BrowseSpotlight> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(widget.label, style: cineDisplay(29)),
+                              Text(
+                                widget.label,
+                                style: cineDisplay(context, 29),
+                              ),
                               if (media != null)
                                 Text(
                                   media.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: ink,
+                                  style: TextStyle(
+                                    color: context.cine.ink,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -679,7 +774,10 @@ class _BrowseSpotlightState extends State<_BrowseSpotlight> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        const Icon(Icons.arrow_outward_rounded, color: ink),
+                        Icon(
+                          Icons.arrow_outward_rounded,
+                          color: context.cine.ink,
+                        ),
                       ],
                     ),
                   ),
@@ -689,6 +787,9 @@ class _BrowseSpotlightState extends State<_BrowseSpotlight> {
           ),
         ),
       );
+      return media == null
+          ? spotlight
+          : StatusPoster(media: media, focusableCard: true, child: spotlight);
     },
   );
 }
@@ -724,6 +825,7 @@ class _CategoryPage extends StatelessWidget {
           ]
         : const [
             CatalogueFeed.tvPopular,
+            CatalogueFeed.upcomingTv,
             CatalogueFeed.tvToday,
             CatalogueFeed.tvOnAir,
             CatalogueFeed.tvTopRated,
@@ -746,21 +848,8 @@ class _CategoryPage extends StatelessWidget {
               const SizedBox(height: 15),
               OutlinedButton.icon(
                 onPressed: () {
-                  final nav = CineNavigation.of(context);
-                  nav.updateSearch(
-                    context,
-                    TabRoute(
-                      AppTab.search,
-                      discovery: (
-                        kind: kind,
-                        genre: null,
-                        year: null,
-                        minimumRating: null,
-                        sort: CatalogueSort.popularity,
-                      ),
-                    ),
-                  );
-                  nav.select(context, AppTab.search);
+                  CineNavigation.of(context)
+                      .open(context, AdvancedRoute(DiscoveryQuery(kind: kind)));
                 },
                 icon: const Icon(Icons.tune_rounded, size: 18),
                 label: Text(movie ? 'Filter movies' : 'Filter TV shows'),
@@ -812,7 +901,7 @@ class GenreLinks extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Explore by genre', style: cineDisplay(23)),
+        Text('Explore by genre', style: cineDisplay(context, 23)),
         const SizedBox(height: 11),
         Wrap(
           spacing: 8,
@@ -837,6 +926,8 @@ class NowPlayingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DiscoveryPage(
     title: 'Now Playing',
+    hasTopBar: true,
+    feed: CatalogueFeed.nowPlaying,
     subtitle: 'Films in theatrical release.',
     loader: context.read<CatalogueRepository>().feedLoader(
       CatalogueFeed.nowPlaying,
@@ -848,12 +939,16 @@ class DiscoveryPage extends StatefulWidget {
   const DiscoveryPage({
     required this.title,
     required this.loader,
+    this.feed,
+    this.hasTopBar = false,
     this.subtitle,
     super.key,
   });
   final String title;
   final String? subtitle;
   final PageLoader loader;
+  final CatalogueFeed? feed;
+  final bool hasTopBar;
 
   @override
   State<DiscoveryPage> createState() => _DiscoveryPageState();
@@ -861,6 +956,7 @@ class DiscoveryPage extends StatefulWidget {
 
 class _DiscoveryPageState extends State<DiscoveryPage> {
   final _pages = PagedController<Media>();
+  ViewingFilter? _viewing;
   @override
   void initState() {
     super.initState();
@@ -876,16 +972,64 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
   @override
   Widget build(BuildContext context) => PagedBrowseView(
     pages: _pages,
+    localFilter: LocalTitleFilter.watch(
+      context,
+      DiscoveryQuery(
+        kind: widget.feed?.kind ?? MediaKind.movie,
+        viewing: _viewing,
+      ),
+    ),
     scrollKey: PageStorageKey('discovery-${widget.title}'),
-    results: (items) => PosterGrid(heroPrefix: widget.title, items: items),
+    results: (items) => PosterGrid(
+      heroPrefix: widget.title,
+      items: items,
+      showDate:
+          widget.feed == CatalogueFeed.recent ||
+          widget.feed == CatalogueFeed.nowPlaying,
+    ),
     heroPrefix: widget.title,
     emptyMessage: 'No titles available.',
     header: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        BackButton(onPressed: () => CineNavigation.of(context).back(context)),
+        Row(
+          children: [
+            BackButton(
+              onPressed: () => CineNavigation.of(context).back(context),
+            ),
+            const Spacer(),
+            if (CineLayout.widthOf(context) == CineWidth.compact &&
+                !widget.hasTopBar &&
+                !context.select<BrowsingPreferences, bool>(
+                  (p) => p.quickLogEnabled,
+                ))
+              QuickLogButton(
+                compact: MediaQuery.textScalerOf(context).scale(14) > 20,
+              ),
+          ],
+        ),
         const SizedBox(height: 8),
-        CineHeading(widget.title, subtitle: widget.subtitle),
+        CineHeading(
+          widget.title,
+          subtitle: widget.subtitle,
+          action: SizedBox(
+            width: 210,
+            child: DropdownButtonFormField<ViewingFilter?>(
+              isExpanded: true,
+              initialValue: _viewing,
+              decoration: const InputDecoration(labelText: 'Viewing status'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Any status')),
+                for (final filter in ViewingFilter.values)
+                  DropdownMenuItem(
+                    value: filter,
+                    child: Text(filter.label, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _viewing = value),
+            ),
+          ),
+        ),
       ],
     ),
   );

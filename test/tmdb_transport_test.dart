@@ -15,6 +15,45 @@ void main() {
   const credential = 'fixture-credential-never-recorded';
   const area = PerfArea.popular;
 
+  test('web release requests use the catalogue function without credentials', () async {
+    final transport = TmdbTransport(
+      webEndpoint: TmdbTransport.catalogueFunction,
+      credential: () async => fail('Release must not load a key'),
+      performance: AppPerformance(),
+      client: MockClient((request) async {
+        expect(request.url.origin, 'https://cinevault-explore.netlify.app');
+        expect(request.url.path, '/.netlify/functions/tmdb');
+        expect(request.url.queryParameters, {
+          'language': 'en-US',
+          'path': '/search/movie',
+          'query': 'A & B',
+        });
+        return http.Response('{"results":[]}', 200);
+      }),
+    );
+    addTearDown(transport.close);
+    await transport.get(
+      '/search/movie',
+      operation: area,
+      query: {'query': 'A & B', 'api_key': credential},
+    );
+  });
+
+  test('native requests go directly to TMDB with the device key', () async {
+    final transport = TmdbTransport(
+      credential: () async => credential,
+      performance: AppPerformance(),
+      client: MockClient((request) async {
+        expect(request.url.origin, 'https://api.themoviedb.org');
+        expect(request.url.path, '/3/movie/27205');
+        expect(request.url.queryParameters['api_key'], credential);
+        return http.Response('{"id":27205}', 200);
+      }),
+    );
+    addTearDown(transport.close);
+    await transport.get('/movie/27205', operation: area);
+  });
+
   test('deduplicates in flight, keys by request independent of ordering, and bounds cache', () async {
     var requests = 0;
     var now = DateTime.utc(2026, 11, 27);
@@ -258,13 +297,15 @@ void main() {
       )).items.single.genreIds,
       [28, 878],
     );
-    final tv = await repository.discover((
-      kind: MediaKind.tv,
-      genre: 10759,
-      year: 2026,
-      minimumRating: 8.0,
-      sort: CatalogueSort.release,
-    ));
+    final tv = await repository.discover(
+      const DiscoveryQuery(
+        kind: MediaKind.tv,
+        genres: {10759},
+        year: 2026,
+        minimumRating: 8.0,
+        sort: CatalogueSort.release,
+      ),
+    );
     expect(tv.items.single.key, 'tv-1396');
     final uri = requests.last;
     expect(uri.path, '/3/discover/tv');

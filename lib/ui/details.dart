@@ -14,11 +14,12 @@ import '../models/media.dart';
 import '../library/personal_models.dart';
 import '../library/personal_library.dart';
 import 'artwork.dart';
+import 'artwork_theme.dart';
 import 'catalogue_widgets.dart';
 import 'design_system.dart';
-import 'library.dart';
 import 'media_sections.dart';
 import 'personal_actions.dart';
+import 'viewing_status.dart';
 
 class MediaDetailsPage extends StatefulWidget {
   const MediaDetailsPage({
@@ -40,7 +41,6 @@ class _MediaDetailsPageState extends State<MediaDetailsPage> {
   final _scroll = _TitleScrollController();
   final _tabAnchor = GlobalKey();
   final _sectionOffsets = <TitleSection, double>{};
-  final _palette = ValueNotifier<Color>(const Color(0xFF314D76));
   TitleSection _section = TitleSection.overview;
   late Future<TitleKnowledge> _request;
   TitleKnowledge? _lastGood;
@@ -65,7 +65,6 @@ class _MediaDetailsPageState extends State<MediaDetailsPage> {
   @override
   void dispose() {
     _scroll.dispose();
-    _palette.dispose();
     super.dispose();
   }
 
@@ -158,8 +157,9 @@ class _MediaDetailsPageState extends State<MediaDetailsPage> {
         );
       }
 
-      return ValueListenableBuilder<Color>(
-        valueListenable: _palette,
+      return ArtworkTheme(
+        primary: item?.backdropPath,
+        poster: item?.posterPath,
         child: CinePage(
           controller: _scroll,
           scrollKey: PageStorageKey(
@@ -187,7 +187,6 @@ class _MediaDetailsPageState extends State<MediaDetailsPage> {
                 child: _DetailBillboard(
                   media: item,
                   heroTag: widget.heroTag,
-                  onPalette: (value) => _palette.value = value,
                   compactActions: compact ? personal : null,
                 ),
               ),
@@ -258,20 +257,6 @@ class _MediaDetailsPageState extends State<MediaDetailsPage> {
               ),
             ],
           ],
-        ),
-        builder: (context, tone, child) => AnimatedContainer(
-          duration: cineMotion(context, 320),
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: const Alignment(.46, -.89),
-              radius: 1.18,
-              colors: [
-                Color.alphaBlend(tone.withValues(alpha: .34), canvas),
-                canvas,
-              ],
-            ),
-          ),
-          child: child,
         ),
       );
     },
@@ -369,12 +354,12 @@ class _TitleTabHeader extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) => Material(
-    color: const Color(0xFF111A29),
+    color: context.cine.surface,
     child: Container(
       height: height,
       padding: EdgeInsets.symmetric(horizontal: gutter),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: outline)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.cine.outline)),
       ),
       child: DefaultTabController(
         length: sections.length,
@@ -384,14 +369,21 @@ class _TitleTabHeader extends SliverPersistentHeaderDelegate {
           isScrollable: true,
           tabAlignment: TabAlignment.start,
           labelPadding: const EdgeInsets.symmetric(horizontal: 15),
-          labelColor: blue,
-          unselectedLabelColor: muted,
+          labelColor: context.cine.onAccent,
+          unselectedLabelColor: context.cine.muted,
           labelStyle: const TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w800,
           ),
           indicatorSize: TabBarIndicatorSize.tab,
-          indicatorColor: blue,
+          indicatorPadding: const EdgeInsets.symmetric(
+            vertical: 7,
+            horizontal: 2,
+          ),
+          indicator: BoxDecoration(
+            color: context.cine.accent,
+            borderRadius: BorderRadius.circular(12),
+          ),
           dividerColor: Colors.transparent,
           onTap: (index) => onSelect(sections[index]),
           tabs: [for (final section in sections) Tab(text: section.label)],
@@ -408,12 +400,12 @@ class _DetailBack extends StatelessWidget {
   Widget build(BuildContext context) => BackButton(
     onPressed: () => CineNavigation.of(context).back(context),
     style: IconButton.styleFrom(
-      backgroundColor: canvas.withValues(alpha: .84),
-      foregroundColor: ink,
+      backgroundColor: context.cine.canvas.withValues(alpha: .84),
+      foregroundColor: context.cine.ink,
       minimumSize: const Size.square(46),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: outline),
+        side: BorderSide(color: context.cine.outline),
       ),
     ),
   );
@@ -422,29 +414,34 @@ class _DetailBack extends StatelessWidget {
 class _DetailBillboard extends StatelessWidget {
   const _DetailBillboard({
     required this.media,
-    required this.onPalette,
     this.heroTag,
     this.compactActions,
   });
   final Media media;
   final String? heroTag;
-  final ValueChanged<Color> onPalette;
   final Widget? compactActions;
 
   Widget _poster(BuildContext context, double width) => SizedBox(
     width: width,
     height: width * 1.5,
-    child: sharedArt(
-      context,
-      heroTag,
-      ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: CineArt(path: media.posterPath),
+    child: StatusPoster(
+      media: media,
+      small: width < 100,
+      child: sharedArt(
+        context,
+        heroTag,
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: CineArt(
+            path: media.posterPath,
+            samplePalette: media.backdropPath != null,
+          ),
+        ),
       ),
     ),
   );
 
-  Widget _image() => Stack(
+  Widget _image(BuildContext context, {bool compact = false}) => Stack(
     fit: StackFit.expand,
     children: [
       CineArt(
@@ -453,15 +450,19 @@ class _DetailBillboard extends StatelessWidget {
             ? ArtworkKind.poster
             : ArtworkKind.backdrop,
         alignment: const Alignment(.10, -.20),
-        onPalette: onPalette,
+        samplePalette: true,
       ),
-      const DecoratedBox(
+      DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0x19090D16), Color(0x00090D16), Color(0xF0090D16)],
-            stops: [0, .54, 1],
+            colors: [
+              context.cine.elevated.withValues(alpha: 0),
+              context.cine.elevated.withValues(alpha: compact ? .04 : .83),
+              context.cine.elevated,
+            ],
+            stops: compact ? const [0, .69, 1] : const [.37, .71, 1],
           ),
         ),
       ),
@@ -474,7 +475,7 @@ class _DetailBillboard extends StatelessWidget {
     children: [
       Text(
         '${media.isMovie ? 'MOVIE' : 'TV SHOW'}  ·  ${media.year}',
-        style: cineLabel(color: gold),
+        style: cineLabel(context, color: context.cine.accent),
       ),
       const SizedBox(height: 5),
       Semantics(
@@ -483,7 +484,7 @@ class _DetailBillboard extends StatelessWidget {
           media.title,
           maxLines: compact ? 3 : 2,
           overflow: TextOverflow.ellipsis,
-          style: cineDisplay(compact ? 32 : 62),
+          style: cineDisplay(context, compact ? 32 : 62),
         ),
       ),
       const SizedBox(height: 9),
@@ -500,13 +501,13 @@ class _DetailBillboard extends StatelessWidget {
           if (media.genres.isNotEmpty)
             Text(
               media.genres.take(2).join(' / '),
-              style: const TextStyle(color: muted),
+              style: TextStyle(color: context.cine.muted),
             ),
         ],
       ),
       if (!compact) ...[
         const SizedBox(height: 15),
-        LibraryTitleAction(media: media, shortLabel: true),
+        TitleStatusSelector(media: media),
       ],
     ],
   );
@@ -520,7 +521,7 @@ class _DetailBillboard extends StatelessWidget {
         return ClipRRect(
           borderRadius: BorderRadius.circular(19),
           child: ColoredBox(
-            color: const Color(0xFF111A29),
+            color: context.cine.elevated,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -529,7 +530,7 @@ class _DetailBillboard extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      _image(),
+                      _image(context, compact: true),
                       const Positioned(top: 9, left: 9, child: _DetailBack()),
                     ],
                   ),
@@ -555,7 +556,7 @@ class _DetailBillboard extends StatelessWidget {
                         runSpacing: 7,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          LibraryTitleAction(media: media, shortLabel: true),
+                          TitleStatusSelector(media: media),
                           ?compactActions,
                         ],
                       ),
@@ -577,16 +578,18 @@ class _DetailBillboard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _image(),
-              const DecoratedBox(
+              _image(context),
+              DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
+                    begin: const Alignment(-.8, .7),
+                    end: const Alignment(-.23, -.69),
                     colors: [
-                      Color(0xF10A0E18),
-                      Color(0x9A0A0E18),
-                      Colors.transparent,
+                      context.cine.selection,
+                      context.cine.elevated.withValues(alpha: .88),
+                      context.cine.elevated.withValues(alpha: 0),
                     ],
-                    stops: [0, .38, .94],
+                    stops: const [0, .42, 1],
                   ),
                 ),
               ),
@@ -648,8 +651,8 @@ class _DetailOverview extends StatelessWidget {
                         padding: const EdgeInsets.only(bottom: 10),
                         child: Text(
                           tagline,
-                          style: const TextStyle(
-                            color: gold,
+                          style: TextStyle(
+                            color: context.cine.gold,
                             fontWeight: FontWeight.w700,
                             height: 1.4,
                           ),
@@ -660,7 +663,7 @@ class _DetailOverview extends StatelessWidget {
                           ? 'No overview is available for this title.'
                           : media.overview,
                       style: Theme.of(context).textTheme.bodyLarge
-                          ?.copyWith(color: muted),
+                          ?.copyWith(color: context.cine.muted),
                     ),
                     if (media.genres.isNotEmpty)
                       Padding(
@@ -719,7 +722,7 @@ class _DetailOverview extends StatelessWidget {
                   if (media.rating > 0)
                     Text(
                       'TMDB score: ${media.rating.toStringAsFixed(1)} / 10',
-                      style: const TextStyle(color: gold),
+                      style: TextStyle(color: context.cine.gold),
                     ),
                   if (raw case final data?)
                     Padding(
@@ -800,7 +803,10 @@ class DetailSection extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Semantics(header: true, child: Text(title, style: cineDisplay(25))),
+        Semantics(
+          header: true,
+          child: Text(title, style: cineDisplay(context, 25)),
+        ),
         const SizedBox(height: 13),
         child,
       ],

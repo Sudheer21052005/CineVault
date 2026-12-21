@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../app/navigation_scope.dart';
@@ -9,6 +10,7 @@ import '../catalogue/paged_controller.dart';
 import '../core/material.dart';
 import '../core/performance.dart';
 import 'catalogue_widgets.dart';
+import 'discovery_filters.dart';
 import 'design_system.dart';
 import 'graph_widgets.dart';
 
@@ -50,7 +52,12 @@ class _SearchPageState extends State<SearchPage> {
 
   void _focusSearch() {
     if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo(0);
-    _focus.requestFocus();
+    // Android Back can hide the IME while EditableText retains focus.
+    if (_focus.hasPrimaryFocus) {
+      SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+    } else {
+      _focus.requestFocus();
+    }
   }
 
   @override
@@ -161,25 +168,15 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Future<void> _openFilters() async {
-    final original = _location.discovery ?? defaultDiscovery;
+    final original =
+        _location.discovery ??
+        DiscoveryQuery(
+          kind: _location.scope == SearchScope.tv
+              ? MediaKind.tv
+              : MediaKind.movie,
+        );
     _focus.unfocus();
-    final filters = CineLayout.widthOf(context) == CineWidth.compact
-        ? await showModalBottomSheet<DiscoveryQuery>(
-            context: context,
-            isScrollControlled: true,
-            useSafeArea: true,
-            showDragHandle: true,
-            builder: (_) => _FilterForm(initial: original),
-          )
-        : await showDialog<DiscoveryQuery>(
-            context: context,
-            builder: (_) => Dialog(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 525),
-                child: _FilterForm(initial: original),
-              ),
-            ),
-          );
+    final filters = await showDiscoveryFilters(context, original);
     if (!mounted || filters == null) return;
     _apply(TabRoute(AppTab.search, scope: _location.scope, discovery: filters));
   }
@@ -208,6 +205,7 @@ class _SearchPageState extends State<SearchPage> {
     };
     return PagedBrowseView(
       pages: _pages,
+      localFilter: LocalTitleFilter.watch(context, filters),
       results: (hits) => CatalogueGrid(
         count: hits.length,
         itemBuilder: (_, index) {
@@ -254,14 +252,17 @@ class _SearchPageState extends State<SearchPage> {
               onChanged: _search,
               onSubmitted: (value) => _search(value, immediate: true),
               textInputAction: TextInputAction.search,
-              style: const TextStyle(
-                color: ink,
+              style: TextStyle(
+                color: context.cine.ink,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),
               decoration: InputDecoration(
                 hintText: hint,
-                prefixIcon: const Icon(Icons.search_rounded, color: blue),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  color: context.cine.accent,
+                ),
                 suffixIcon: IconButton(
                   tooltip: 'Clear search',
                   onPressed: () =>
@@ -301,7 +302,9 @@ class _SearchPageState extends State<SearchPage> {
                 avatar: Icon(
                   Icons.tune_rounded,
                   size: 17,
-                  color: filters == null ? muted : blue,
+                  color: filters == null
+                      ? context.cine.muted
+                      : context.cine.accent,
                 ),
                 label: const Text('Discovery filters'),
                 onPressed: _openFilters,
@@ -316,7 +319,7 @@ class _SearchPageState extends State<SearchPage> {
               padding: const EdgeInsets.only(top: 12),
               child: Text(
                 'External ID lookup · ${source.split('_').first.toUpperCase()}',
-                style: cineLabel(color: blue),
+                style: cineLabel(context, color: context.cine.accent),
               ),
             )
           else if (_location.text.isEmpty && filters == null)
@@ -327,17 +330,14 @@ class _SearchPageState extends State<SearchPage> {
               ),
             ),
           if (filters != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 13),
-              child: Text(
-                'Browsing ${filters.kind == MediaKind.movie ? 'movies' : 'TV shows'}'
-                '${filters.year == null ? '' : ' · ${filters.year}'}'
-                '${filters.minimumRating == null ? '' : ' · ${filters.minimumRating}+ TMDB'}'
-                ' · ${filters.sort.label}',
-                style: const TextStyle(
-                  color: blue,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
+            DiscoverySummary(
+              filters: filters,
+              showKind: true,
+              onChanged: (next) => _apply(
+                TabRoute(
+                  AppTab.search,
+                  scope: _location.scope,
+                  discovery: next,
                 ),
               ),
             ),
@@ -345,195 +345,4 @@ class _SearchPageState extends State<SearchPage> {
       ),
     );
   }
-}
-
-class _FilterForm extends StatefulWidget {
-  const _FilterForm({required this.initial});
-  final DiscoveryQuery initial;
-
-  @override
-  State<_FilterForm> createState() => _FilterFormState();
-}
-
-class _FilterFormState extends State<_FilterForm> {
-  late MediaKind _kind = widget.initial.kind;
-  late int? _genre = widget.initial.genre;
-  late int? _year = widget.initial.year;
-  late double? _rating = widget.initial.minimumRating;
-  late CatalogueSort _sort = widget.initial.sort;
-  late Future<List<Genre>> _genres;
-
-  @override
-  void initState() {
-    super.initState();
-    _genres = context.read<CatalogueRepository>().genres(_kind);
-  }
-
-  void _selectKind(MediaKind kind) {
-    if (_kind == kind) return;
-    _kind = kind;
-    _genre = null;
-    _genres = context.read<CatalogueRepository>().genres(kind);
-  }
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Discovery filters', style: cineDisplay(29)),
-        const SizedBox(height: 8),
-        const Text('Browse the catalogue by type, genre, year, or score.'),
-        const SizedBox(height: 18),
-        Wrap(
-          spacing: 8,
-          runSpacing: 5,
-          children: [
-            ChoiceChip(
-              label: const Text('Movies'),
-              selected: _kind == MediaKind.movie,
-              onSelected: (_) => setState(() => _selectKind(MediaKind.movie)),
-            ),
-            ChoiceChip(
-              label: const Text('TV Shows'),
-              selected: _kind == MediaKind.tv,
-              onSelected: (_) => setState(() => _selectKind(MediaKind.tv)),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        FutureBuilder<List<Genre>>(
-          future: _genres,
-          builder: (context, snapshot) {
-            final list = snapshot.connectionState == ConnectionState.done
-                ? snapshot.data ?? const <Genre>[]
-                : const <Genre>[];
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _SelectField<int>(
-                  label: 'Genre',
-                  selected: _genre,
-                  any: 'All genres',
-                  values: {
-                    if (_genre != null &&
-                        !list.any((genre) => genre.id == _genre))
-                      _genre!: 'Selected genre',
-                    for (final genre in list) genre.id: genre.name,
-                  },
-                  onChanged: (value) => setState(() => _genre = value),
-                ),
-                if (snapshot.hasError)
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _genres = context.read<CatalogueRepository>().genres(
-                        _kind,
-                        refresh: true,
-                      );
-                    }),
-                    child: const Text('Retry loading genres'),
-                  ),
-              ],
-            );
-          },
-        ),
-        _SelectField<int>(
-          label: _kind == MediaKind.movie ? 'Release year' : 'First air year',
-          selected: _year,
-          any: 'Any year',
-          values: {
-            for (final year in {
-              ...List.generate(30, (index) => DateTime.now().year - index),
-              ?_year,
-            })
-              year: '$year',
-          },
-          onChanged: (value) => setState(() => _year = value),
-        ),
-        _SelectField<double>(
-          label: 'Minimum TMDB score',
-          selected: _rating,
-          any: 'Any score',
-          values: {
-            for (final score in {6.0, 7.0, 8.0, 9.0, ?_rating})
-              score: '$score+',
-          },
-          onChanged: (value) => setState(() => _rating = value),
-        ),
-        _SelectField<CatalogueSort>(
-          label: 'Sort by',
-          selected: _sort,
-          values: {for (final sort in CatalogueSort.values) sort: sort.label},
-          onChanged: (value) =>
-              setState(() => _sort = value ?? CatalogueSort.popularity),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
-          children: [
-            FilledButton(
-              onPressed: () => Navigator.pop(context, (
-                kind: _kind,
-                genre: _genre,
-                year: _year,
-                minimumRating: _rating,
-                sort: _sort,
-              )),
-              child: const Text('Apply filters'),
-            ),
-            TextButton(
-              onPressed: () => setState(() {
-                _selectKind(MediaKind.movie);
-                _genre = null;
-                _year = null;
-                _rating = null;
-                _sort = CatalogueSort.popularity;
-              }),
-              child: const Text('Reset'),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
-}
-
-class _SelectField<T> extends StatelessWidget {
-  const _SelectField({
-    required this.label,
-    required this.selected,
-    required this.values,
-    required this.onChanged,
-    this.any,
-  });
-
-  final String label;
-  final T? selected;
-  final String? any;
-  final Map<T, String> values;
-  final ValueChanged<T?> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 11),
-    child: DropdownButtonFormField<T?>(
-      key: ValueKey((label, selected)),
-      initialValue: selected,
-      isExpanded: true,
-      itemHeight: null,
-      decoration: InputDecoration(labelText: label),
-      items: [
-        if (any != null) DropdownMenuItem<T?>(value: null, child: Text(any!)),
-        for (final item in values.entries)
-          DropdownMenuItem<T?>(
-            value: item.key,
-            child: Text(item.value, overflow: TextOverflow.ellipsis),
-          ),
-      ],
-      onChanged: onChanged,
-    ),
-  );
 }

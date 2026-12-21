@@ -7,12 +7,17 @@ import '../catalogue/catalogue_repository.dart';
 import '../catalogue/entity_ref.dart';
 import '../catalogue/knowledge_models.dart';
 import '../catalogue/paged_controller.dart';
+import '../catalogue/people.dart';
+import 'collaborators.dart';
 import '../core/material.dart';
 import '../models/media.dart';
+import '../providers/browsing_preferences.dart';
+import 'quick_log.dart';
 import '../library/personal_models.dart';
-import 'artwork.dart';
+import 'artwork_theme.dart';
 import 'catalogue_widgets.dart';
 import 'design_system.dart';
+import 'viewing_status.dart';
 import 'graph_widgets.dart';
 import 'media_sections.dart';
 import 'personal_actions.dart';
@@ -52,38 +57,195 @@ class PersonPage extends StatelessWidget {
               ],
             ),
       load: ({required refresh}) => repository.entity(ref, refresh: refresh),
-      builder: (context, person) {
-        final name = text(person['name']) ?? 'Person';
-        return CinePage(
-          scrollKey: const PageStorageKey('person'),
-          slivers: [
-            CineSliver(
-              top: 23,
-              bottom: 17,
-              child: GraphHeader(
-                title: name,
-                category: 'Person',
-                image: text(person['profile_path']) ?? portrait,
-                artKind: ArtworkKind.profile,
-                heroTag: heroTag,
-                subtitle: text(person['known_for_department']),
-                actions: [
-                  PersonalActions(
-                    compact: CineLayout.widthOf(context) == CineWidth.compact,
-                    title: PersonalTitle(
-                      TitleRoute(ref),
-                      name,
-                      image: text(person['profile_path']),
+      builder: (_, person) => _PersonContent(page: this, person: person),
+    );
+  }
+}
+
+enum _ProfileSection {
+  known('Known for'),
+  collaborators('Collaborators'),
+  biography('Biography'),
+  upcoming('Upcoming works'),
+  photos('Photos');
+
+  const _ProfileSection(this.label);
+  final String label;
+}
+
+class _PersonContent extends StatefulWidget {
+  const _PersonContent({required this.page, required this.person});
+  final PersonPage page;
+  final Json person;
+  @override
+  State<_PersonContent> createState() => _PersonContentState();
+}
+
+class _PersonContentState extends State<_PersonContent> {
+  _ProfileSection _section = _ProfileSection.known;
+  CollaborationScan? _scan;
+  late final repository = context.read<CatalogueRepository>();
+  EntityRef get ref => widget.page.ref;
+  late final _featured = repository.personKnownFor(
+    ref,
+    text(widget.person['name']) ?? '',
+  );
+  bool _restored = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_restored) return;
+    _restored = true;
+    final saved = PageStorage.maybeOf(context)
+        ?.readState(context, identifier: 'profile-section');
+    if (saved is _ProfileSection) _section = saved;
+  }
+
+  @override
+  void dispose() {
+    _scan?.dispose();
+    super.dispose();
+  }
+
+  Widget _works(List<FilmCredit>? films) {
+    if (films == null || films.isEmpty) {
+      return GraphMessage(
+        films == null
+            ? 'Filmography metadata is unavailable.'
+            : 'TMDB lists no known credits.',
+      );
+    }
+    final now = DateTime.now();
+    if (_section == _ProfileSection.upcoming) {
+      final titles =
+          films.map((f) => f.title).where((m) => upcomingWork(m, now)).toList()
+            ..sort(
+              (a, b) =>
+                  (a.releaseDate?.millisecondsSinceEpoch ?? 8640000000000000)
+                      .compareTo(
+                        b.releaseDate?.millisecondsSinceEpoch ??
+                            8640000000000000,
+                      ),
+            );
+      return titles.isEmpty
+          ? const GraphMessage('No upcoming releases announced.')
+          : PosterShelf(
+              title: 'Coming next',
+              shelfId: 'person-${ref.id}-upcoming',
+              items: titles,
+              showDate: true,
+            );
+    }
+    return FutureBuilder<Set<EntityRef>>(
+      future: _featured,
+      builder: (context, snapshot) {
+        final ranked = rankKnownFor(
+          films,
+          department: text(widget.person['known_for_department']),
+          featured: snapshot.data ?? const {},
+          today: now,
+        );
+        if (_section == _ProfileSection.collaborators) {
+          final scan = _scan ??= CollaborationScan(ref.id, [
+            ...ranked.map((credit) => credit.title),
+            ...films
+                .where((c) => upcomingWork(c.title, now))
+                .map((credit) => credit.title),
+          ], repository.productionCredits);
+          return Collaborators(scan: scan);
+        }
+        if (ranked.isEmpty) {
+          return const GraphMessage('No released credits yet.');
+        }
+        return PosterShelf(
+          title: 'Career highlights',
+          shelfId: 'person-${ref.id}-known',
+          items: ranked.take(12).map((credit) => credit.title).toList(),
+          trailing: GraphLink('Filmography', FilmographyRoute(ref.id)),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final person = widget.person;
+    final portrait = widget.page.portrait;
+    final heroTag = widget.page.heroTag;
+    final name = text(person['name']) ?? 'Person';
+    final image = text(person['profile_path']) ?? portrait;
+    return ArtworkTheme(
+      primary: image,
+      child: CinePage(
+        scrollKey: const PageStorageKey('person'),
+        slivers: [
+          CineSliver(
+            top: 23,
+            bottom: 17,
+            child: GraphHeader(
+              title: name,
+              category: 'Person',
+              image: image,
+              artKind: ArtworkKind.profile,
+              heroTag: heroTag,
+              subtitle: text(person['known_for_department']),
+              actions: [
+                PersonalActions(
+                  compact: CineLayout.widthOf(context) == CineWidth.compact,
+                  title: PersonalTitle(
+                    TitleRoute(ref),
+                    name,
+                    image: text(person['profile_path']),
+                  ),
+                ),
+                GraphLink(
+                  'Full filmography',
+                  FilmographyRoute(ref.id),
+                  icon: Icons.movie_filter_outlined,
+                ),
+                if (CineLayout.widthOf(context) == CineWidth.compact &&
+                    !context.select<BrowsingPreferences, bool>(
+                      (p) => p.quickLogEnabled,
+                    ))
+                  const QuickLogButton(compact: true),
+              ],
+            ),
+          ),
+          CineSliver(
+            bottom: 16,
+            child: Builder(
+              builder: (context) => Wrap(
+                spacing: 7,
+                runSpacing: 5,
+                children: [
+                  for (final option in _ProfileSection.values)
+                    ChoiceChip(
+                      selected: _section == option,
+                      showCheckmark: false,
+                      selectedColor: context.cine.accent,
+                      backgroundColor: context.cine.surface,
+                      labelStyle: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: _section == option
+                            ? context.cine.onAccent
+                            : context.cine.ink,
+                      ),
+                      label: Text(option.label),
+                      onSelected: (_) {
+                        PageStorage.maybeOf(context)?.writeState(
+                          context,
+                          option,
+                          identifier: 'profile-section',
+                        );
+                        setState(() => _section = option);
+                      },
                     ),
-                  ),
-                  GraphLink(
-                    'Full filmography',
-                    FilmographyRoute(ref.id),
-                    icon: Icons.movie_filter_outlined,
-                  ),
                 ],
               ),
             ),
+          ),
+          if (_section == _ProfileSection.biography)
             CineSliver(
               bottom: 16,
               child: GraphPanel(
@@ -92,7 +254,7 @@ class PersonPage extends StatelessWidget {
                     final biography = Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const GraphHeading('Biography'),
+                        const GraphHeading('About'),
                         GraphMessage(
                           text(person['biography']) ??
                               'Biography is unavailable on TMDB.',
@@ -125,51 +287,8 @@ class PersonPage extends StatelessWidget {
                   },
                 ),
               ),
-            ),
-            CineSliver(
-              bottom: 16,
-              child: GraphLoad<List<FilmCredit>?>(
-                load: ({required refresh}) async {
-                  final featured = repository
-                      .personKnownFor(ref, name)
-                      .timeout(
-                        const Duration(milliseconds: 650),
-                        onTimeout: () => const {},
-                      );
-                  final films = readFilmography(
-                    await repository.filmography(ref.id, refresh: refresh),
-                  );
-                  return films == null
-                      ? null
-                      : rankKnownFor(
-                          films,
-                          department: text(person['known_for_department']),
-                          featured: await featured,
-                        );
-                },
-                builder: (context, films) {
-                  if (films == null || films.isEmpty) {
-                    return GraphMessage(
-                      films == null
-                          ? 'Filmography metadata is unavailable.'
-                          : 'TMDB lists no known credits.',
-                    );
-                  }
-                  return PosterShelf(
-                    title: 'Known for',
-                    shelfId: 'person-${ref.id}-known',
-                    items: films
-                        .take(12)
-                        .map((credit) => credit.title)
-                        .toList(),
-                    trailing: GraphLink(
-                      'Filmography',
-                      FilmographyRoute(ref.id),
-                    ),
-                  );
-                },
-              ),
-            ),
+            )
+          else if (_section == _ProfileSection.photos)
             CineSliver(
               bottom: 10,
               child: GraphLoad<Json>(
@@ -186,17 +305,26 @@ class PersonPage extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
+            )
+          else
             CineSliver(
-              child: SourceLinks(
-                ref: ref,
-                data: person,
-                extra: object(person['external_ids']),
+              bottom: 16,
+              child: GraphLoad<List<FilmCredit>?>(
+                load: ({required refresh}) async => readFilmography(
+                  await repository.filmography(ref.id, refresh: refresh),
+                ),
+                builder: (_, films) => _works(films),
               ),
             ),
-          ],
-        );
-      },
+          CineSliver(
+            child: SourceLinks(
+              ref: ref,
+              data: person,
+              extra: object(person['external_ids']),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -244,18 +372,6 @@ class _FilmographyView extends StatefulWidget {
 class _FilmographyViewState extends State<_FilmographyView> {
   final _scroll = ScrollController();
   late final _genres = _loadGenres();
-  bool? _gridPreference;
-  bool _restoredView = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_restoredView) return;
-    _restoredView = true;
-    final saved = PageStorage.maybeOf(context)
-        ?.readState(context, identifier: 'filmography-grid-view');
-    if (saved is bool) _gridPreference = saved;
-  }
 
   Future<List<(GenreRef, String)>> _loadGenres() async {
     final repo = context.read<CatalogueRepository>();
@@ -291,8 +407,9 @@ class _FilmographyViewState extends State<_FilmographyView> {
     final filter = widget.route.filter;
     final all = widget.credits;
     final department = text(widget.person['known_for_department']);
-    final grid =
-        _gridPreference ?? (CineLayout.widthOf(context) != CineWidth.compact);
+    final grid = context.select<BrowsingPreferences, bool>(
+      (p) => p.filmographyGrid,
+    );
     final visible = all == null
         ? const <FilmCredit>[]
         : filter.apply(all, department: department).toList();
@@ -324,6 +441,11 @@ class _FilmographyViewState extends State<_FilmographyView> {
             artKind: ArtworkKind.profile,
             actions: [
               GraphLink(name, TitleRoute(person), icon: Icons.person_outline),
+              if (CineLayout.widthOf(context) == CineWidth.compact &&
+                  !context.select<BrowsingPreferences, bool>(
+                    (p) => p.quickLogEnabled,
+                  ))
+                const QuickLogButton(),
             ],
           ),
         ),
@@ -479,11 +601,8 @@ class _FilmographyViewState extends State<_FilmographyView> {
                     ],
                     selected: {grid},
                     onSelectionChanged: (selection) {
-                      setState(() => _gridPreference = selection.single);
-                      PageStorage.maybeOf(context)?.writeState(
-                        context,
-                        _gridPreference,
-                        identifier: 'filmography-grid-view',
+                      context.read<BrowsingPreferences>().setFilmographyGrid(
+                        selection.single,
                       );
                     },
                   ),
@@ -572,10 +691,11 @@ class _FilmRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final item = credit.title;
+    final quick = canQuickLog(context, item);
     return Padding(
       padding: const EdgeInsets.only(bottom: 7),
       child: Material(
-        color: surface,
+        color: context.cine.surface,
         borderRadius: BorderRadius.circular(11),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
@@ -583,14 +703,7 @@ class _FilmRow extends StatelessWidget {
             vertical: 7,
             horizontal: 12,
           ),
-          leading: SizedBox(
-            width: 35,
-            height: 50,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(5),
-              child: CineArt(path: item.posterPath),
-            ),
-          ),
+          leading: StatusThumbnail(media: item),
           title: Text(
             item.title,
             style: Theme.of(context).textTheme.titleMedium,
@@ -600,8 +713,13 @@ class _FilmRow extends StatelessWidget {
             '${item.voteCount > 0 ? ' · ${item.rating.toStringAsFixed(1)} / 10 (${item.voteCount} votes)' : ''}'
             '\n${credit.roles.map(creditLabel).join(' · ')}',
           ),
-          trailing: const Icon(Icons.chevron_right_rounded, color: blue),
-          onTap: () => CineNavigation.of(context).openTitle(context, item),
+          trailing: Icon(
+            quick ? Icons.bolt_rounded : Icons.chevron_right_rounded,
+            color: context.cine.accent,
+          ),
+          onTap: quick
+              ? () => quickLog(context, item)
+              : () => CineNavigation.of(context).openTitle(context, item),
         ),
       ),
     );

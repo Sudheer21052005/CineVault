@@ -1,6 +1,7 @@
 import '../catalogue/catalogue_repository.dart';
 import '../catalogue/entity_ref.dart';
 import '../catalogue/knowledge_models.dart';
+import '../catalogue/people.dart';
 import '../core/performance.dart';
 
 enum AppTab {
@@ -64,11 +65,7 @@ class TabRoute extends CineRoute {
     final params = <String, String>{
       if (filters != null) ...{
         'mode': 'discover',
-        'kind': filters.kind.name,
-        if (filters.genre != null) 'genre': '${filters.genre}',
-        if (filters.year != null) 'year': '${filters.year}',
-        if (filters.minimumRating != null) 'rating': '${filters.minimumRating}',
-        if (filters.sort != CatalogueSort.popularity) 'sort': filters.sort.name,
+        ...filters.params,
       } else ...{
         if (text.isNotEmpty) 'q': text.trim(),
         if (scope != SearchScope.all) 'scope': scope.name,
@@ -76,6 +73,55 @@ class TabRoute extends CineRoute {
     };
     return Uri(path: tab.path, queryParameters: params.isEmpty ? null : params);
   }
+}
+
+class PeopleRoute extends CineRoute {
+  const PeopleRoute({this.query = '', this.profession});
+  final String query;
+  final Profession? profession;
+
+  @override
+  Uri get uri => Uri(
+    path: '/discover/people',
+    queryParameters: query.isEmpty && profession == null
+        ? null
+        : {
+            if (query.isNotEmpty) 'q': query,
+            if (profession != null) 'profession': profession!.name,
+          },
+  );
+
+  @override
+  PerfArea get area => PerfArea.discover;
+}
+
+class AdvancedRoute extends CineRoute {
+  const AdvancedRoute(this.filters);
+  final DiscoveryQuery filters;
+
+  bool get upcoming => filters.availability == Availability.upcoming;
+  String get title => upcoming
+      ? filters.kind == MediaKind.movie
+            ? 'Upcoming Movies'
+            : 'Upcoming TV Shows'
+      : 'Advanced Discover';
+
+  @override
+  Uri get uri {
+    final params = filters.params;
+    var path = '/discover/advanced';
+    if (upcoming) {
+      path = filters.kind == MediaKind.tv
+          ? '/discover/upcoming-tv'
+          : '/discover/upcoming-movies';
+      params.remove('availability');
+      params.remove('kind');
+    }
+    return Uri(path: path, queryParameters: params.isEmpty ? null : params);
+  }
+
+  @override
+  PerfArea get area => PerfArea.discover;
 }
 
 class FeedRoute extends CineRoute {
@@ -177,13 +223,6 @@ CineRoute parseCineRoute(Uri uri) {
   for (final tab in AppTab.values) {
     if (tab.path != uri.path) continue;
     if (tab != AppTab.search) return TabRoute(tab);
-    final kind = MediaKind.parse(params['kind']) ?? MediaKind.movie;
-    final sort =
-        CatalogueSort.values
-            .where((value) => value.name == params['sort'])
-            .firstOrNull ??
-        CatalogueSort.popularity;
-    final rating = double.tryParse(params['rating'] ?? '');
     return TabRoute(
       tab,
       text: params['q']?.trim() ?? '',
@@ -193,15 +232,7 @@ CineRoute parseCineRoute(Uri uri) {
               .firstOrNull ??
           SearchScope.all,
       discovery: params['mode'] == 'discover'
-          ? (
-              kind: kind,
-              genre: _positive(params['genre']),
-              year: _positive(params['year']),
-              minimumRating: rating != null && rating >= 0 && rating <= 10
-                  ? rating
-                  : null,
-              sort: sort,
-            )
+          ? DiscoveryQuery.fromParams(params)
           : null,
     );
   }
@@ -214,6 +245,23 @@ CineRoute parseCineRoute(Uri uri) {
           .where((value) => value.name == name)
           .firstOrNull;
       if (view != null) return PersonalRoute(view);
+    case ['discover', 'people']:
+      return PeopleRoute(
+        query: params['q']?.trim() ?? '',
+        profession: Profession.values
+            .where((p) => p.name == params['profession'])
+            .firstOrNull,
+      );
+    case ['discover', 'advanced']:
+      return AdvancedRoute(DiscoveryQuery.fromParams(params));
+    case ['discover', 'upcoming-movies' || 'upcoming-tv']:
+      return AdvancedRoute(
+        DiscoveryQuery.fromParams({
+          ...params,
+          'kind': segments.last == 'upcoming-tv' ? 'tv' : 'movie',
+          'availability': 'upcoming',
+        }),
+      );
     case ['discover', 'feed', final name]:
       final feed = CatalogueFeed.values
           .where((feed) => feed.name == name)

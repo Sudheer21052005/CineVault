@@ -1,7 +1,9 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:hive_flutter/hive_flutter.dart';
 
 import 'app/application.dart';
+import 'ui/device_key.dart';
+import 'ui/design_system.dart' show cineTheme;
 import 'catalogue/catalogue_repository.dart';
 import 'core/material.dart';
 import 'core/network/tmdb_transport.dart';
@@ -12,7 +14,7 @@ import 'library/library_repository.dart';
 import 'library/personal_library.dart';
 import 'providers/watchlist_provider.dart';
 
-void main() {
+Future<void> main() async {
   final startup = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
   PaintingBinding.instance.imageCache
@@ -26,7 +28,12 @@ void main() {
   final performance = AppPerformance();
   final catalogue = CatalogueRepository(
     TmdbTransport(
-      credential: () async => const String.fromEnvironment('TMDB_API_KEY'),
+      webEndpoint: kIsWeb && kReleaseMode
+          ? TmdbTransport.catalogueFunction
+          : null,
+      credential: () async => kReleaseMode
+          ? DeviceKey.value
+          : const String.fromEnvironment('TMDB_API_KEY'),
       performance: performance,
       durableCache: HiveCatalogueCache(
         initialize: initializeHive,
@@ -38,13 +45,22 @@ void main() {
     LibraryRepository(HiveLibraryStore(initializeHive: initializeHive)),
     performance,
   );
-  runApp(
-    CineVaultApp(
-      catalogue: catalogue,
-      watchlist: watchlist,
-      performance: performance,
-      startupWatch: startup,
-      personal: PersonalLibrary(HivePersonalStore(initialize: initializeHive)),
-    ),
+  final app = CineVaultApp(
+    catalogue: catalogue,
+    watchlist: watchlist,
+    performance: performance,
+    startupWatch: startup,
+    initializeHive: initializeHive,
+    personal: PersonalLibrary(HivePersonalStore(initialize: initializeHive)),
   );
+  if (DeviceKey.enabled && !await DeviceKey.load()) {
+    runApp(
+      MaterialApp(
+        theme: cineTheme(),
+        home: Scaffold(body: DeviceKey(onDone: () => runApp(app))),
+      ),
+    );
+  } else {
+    runApp(app);
+  }
 }

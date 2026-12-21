@@ -6,18 +6,9 @@ import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 
 import '../core/material.dart';
 
-const canvas = Color(0xFF090D16);
-const surface = Color(0xFF121B2A);
-const elevated = Color(0xFF1B273A);
-const outline = Color(0xFF2F405A);
-const ink = Color(0xFFF4F6FC);
-const muted = Color(0xFFAAB6C9);
-const blue = Color(0xFF81AEFF);
-const primaryInk = Color(0xFF071426);
-const gold = Color(0xFFF5CC83);
-const watched = Color(0xFF70D8B1);
-const watching = Color(0xFFFFB767);
-const danger = Color(0xFFFF9C9F);
+import 'cine_colors.dart';
+
+export 'cine_colors.dart';
 
 Duration cineMotion(BuildContext context, [int milliseconds = 190]) =>
     MediaQuery.disableAnimationsOf(context)
@@ -58,7 +49,14 @@ abstract final class CineLayout {
   };
 }
 
-TextStyle cineDisplay(double size, {double weight = 700, Color color = ink}) =>
+TextStyle cineDisplay(
+  BuildContext context,
+  double size, {
+  double weight = 700,
+  Color? color,
+}) => _display(size, color ?? context.cine.ink, weight);
+
+TextStyle _display(double size, Color color, [double weight = 700]) =>
     TextStyle(
       fontFamily: 'Space Grotesk',
       fontWeight: FontWeight.values[(weight ~/ 100).clamp(1, 9) - 1],
@@ -69,31 +67,52 @@ TextStyle cineDisplay(double size, {double weight = 700, Color color = ink}) =>
       letterSpacing: -size * .038,
     );
 
-TextStyle cineLabel({Color color = muted, double size = 12}) => TextStyle(
-  fontWeight: FontWeight.w800,
-  fontSize: size,
-  letterSpacing: 1.25,
-  color: color,
-);
+TextStyle cineLabel(BuildContext context, {Color? color, double size = 12}) =>
+    TextStyle(
+      fontWeight: FontWeight.w800,
+      fontSize: size,
+      letterSpacing: 1.25,
+      color: color ?? context.cine.muted,
+    );
 
-ThemeData cineTheme() {
-  const scheme = ColorScheme.dark(
-    primary: blue,
-    onPrimary: primaryInk,
-    secondary: gold,
-    onSecondary: primaryInk,
-    surface: surface,
-    onSurface: ink,
-    onSurfaceVariant: muted,
-    outline: outline,
-    error: danger,
-  );
+ThemeData cineTheme([Brightness brightness = Brightness.dark]) {
+  final c = CineColors.forBrightness(brightness);
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: c.accent,
+        brightness: brightness,
+      ).copyWith(
+        primary: c.accent,
+        onPrimary: c.onAccent,
+        primaryContainer: c.selection,
+        onPrimaryContainer: c.ink,
+        secondary: c.gold,
+        onSecondary: c.onAccent,
+        secondaryContainer: c.selection,
+        onSecondaryContainer: c.ink,
+        surface: c.surface,
+        onSurface: c.ink,
+        onSurfaceVariant: c.muted,
+        surfaceContainerLowest: c.canvas,
+        surfaceContainerLow: c.surface,
+        surfaceContainer: c.surface,
+        surfaceContainerHigh: c.elevated,
+        surfaceContainerHighest: c.elevated,
+        surfaceTint: Colors.transparent,
+        inverseSurface: c.ink,
+        onInverseSurface: c.canvas,
+        outline: c.outline,
+        outlineVariant: c.outline,
+        error: c.danger,
+        scrim: CineColors.scrim,
+      );
   final theme = ThemeData(
     useMaterial3: true,
+    extensions: [c],
     colorScheme: scheme,
     fontFamily: 'Manrope',
-    scaffoldBackgroundColor: canvas,
-    canvasColor: surface,
+    scaffoldBackgroundColor: c.canvas,
+    canvasColor: c.surface,
     visualDensity: VisualDensity.standard,
   );
   final buttonShape = RoundedRectangleBorder(
@@ -101,34 +120,40 @@ ThemeData cineTheme() {
   );
   final fieldBorder = OutlineInputBorder(
     borderRadius: BorderRadius.circular(14),
-    borderSide: const BorderSide(color: outline),
+    borderSide: BorderSide(color: c.outline),
   );
   return theme.copyWith(
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: c.elevated,
+      contentTextStyle: TextStyle(color: c.ink),
+      actionTextColor: c.accent,
+    ),
+    dialogTheme: DialogThemeData(backgroundColor: c.surface),
     textTheme: theme.textTheme.copyWith(
-      displayLarge: cineDisplay(64),
-      headlineLarge: cineDisplay(44),
-      headlineMedium: cineDisplay(32),
-      titleLarge: cineDisplay(25),
-      titleMedium: const TextStyle(
+      displayLarge: _display(64, c.ink),
+      headlineLarge: _display(44, c.ink),
+      headlineMedium: _display(32, c.ink),
+      titleLarge: _display(25, c.ink),
+      titleMedium: TextStyle(
         fontSize: 15,
         height: 1.4,
         fontWeight: FontWeight.w800,
-        color: ink,
+        color: c.ink,
       ),
-      bodyLarge: const TextStyle(fontSize: 16, height: 1.6, color: ink),
-      bodyMedium: const TextStyle(fontSize: 14, height: 1.55, color: muted),
+      bodyLarge: TextStyle(fontSize: 16, height: 1.6, color: c.ink),
+      bodyMedium: TextStyle(fontSize: 14, height: 1.55, color: c.muted),
       labelLarge: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: surface,
+      fillColor: c.surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       border: fieldBorder,
       enabledBorder: fieldBorder,
       focusedBorder: fieldBorder.copyWith(
-        borderSide: const BorderSide(color: blue, width: 1.6),
+        borderSide: BorderSide(color: c.accent, width: 1.6),
       ),
-      hintStyle: const TextStyle(color: muted),
+      hintStyle: TextStyle(color: c.muted),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -142,8 +167,8 @@ ThemeData cineTheme() {
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        foregroundColor: ink,
-        side: const BorderSide(color: outline),
+        foregroundColor: c.ink,
+        side: BorderSide(color: c.outline),
         shape: buttonShape,
       ),
     ),
@@ -154,28 +179,29 @@ ThemeData cineTheme() {
       ),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: surface,
-      selectedColor: blue.withValues(alpha: .17),
-      side: const BorderSide(color: outline),
-      labelStyle: const TextStyle(color: ink, fontWeight: FontWeight.w700),
+      backgroundColor: c.surface,
+      selectedColor: c.selection,
+      checkmarkColor: c.accent,
+      side: BorderSide(color: c.outline),
+      labelStyle: TextStyle(color: c.ink, fontWeight: FontWeight.w700),
       shape: const StadiumBorder(),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
     ),
-    appBarTheme: const AppBarThemeData(
-      backgroundColor: canvas,
-      foregroundColor: ink,
+    appBarTheme: AppBarThemeData(
+      backgroundColor: c.canvas,
+      foregroundColor: c.ink,
       surfaceTintColor: Colors.transparent,
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: surface,
-      modalBarrierColor: Color(0xB0090C13),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: c.surface,
+      modalBarrierColor: CineColors.barrier,
       surfaceTintColor: Colors.transparent,
     ),
-    dividerTheme: const DividerThemeData(color: outline, space: 1),
-    cardTheme: const CardThemeData(
+    dividerTheme: DividerThemeData(color: c.outline, space: 1),
+    cardTheme: CardThemeData(
       margin: EdgeInsets.zero,
       elevation: 0,
-      color: surface,
+      color: c.surface,
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
@@ -212,7 +238,7 @@ class _CineTransition extends PageTransitionsBuilder {
           end: Offset.zero,
         ).chain(CurveTween(curve: Curves.easeOutCubic)),
       ),
-      child: ColoredBox(color: canvas, child: child),
+      child: ColoredBox(color: context.cine.canvas, child: child),
     );
   }
 }
@@ -232,9 +258,9 @@ class CinePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: surface,
+      color: context.cine.surface,
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: outline),
+      border: Border.all(color: context.cine.outline),
     ),
     child: Padding(padding: padding, child: child),
   );
@@ -339,6 +365,7 @@ class CineHeading extends StatelessWidget {
             child: Text(
               title,
               style: cineDisplay(
+                context,
                 CineLayout.widthOf(context) == CineWidth.compact ? 39 : 52,
               ),
             ),
@@ -379,7 +406,7 @@ class MessageState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: blue, size: 30),
+            Icon(icon, color: context.cine.accent, size: 30),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             if (onRetry != null)
@@ -408,10 +435,10 @@ class CineSkeleton extends StatelessWidget {
     height: height,
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(radius),
-      gradient: const LinearGradient(
+      gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [elevated, surface],
+        colors: [context.cine.elevated, context.cine.surface],
       ),
     ),
   );
@@ -437,12 +464,14 @@ class CineIconButton extends StatelessWidget {
     tooltip: label,
     icon: Icon(icon, size: 20),
     style: IconButton.styleFrom(
-      backgroundColor: overlay ? canvas.withValues(alpha: .80) : surface,
-      foregroundColor: ink,
+      backgroundColor: overlay
+          ? context.cine.canvas.withValues(alpha: .80)
+          : context.cine.surface,
+      foregroundColor: context.cine.ink,
       minimumSize: const Size.square(46),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: outline),
+        side: BorderSide(color: context.cine.outline),
       ),
     ),
   );
@@ -462,12 +491,12 @@ class CineScore extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.star_rounded, color: gold, size: 17),
+          Icon(Icons.star_rounded, color: context.cine.gold, size: 17),
           const SizedBox(width: 4),
           Text(
             formatted,
-            style: const TextStyle(
-              color: gold,
+            style: TextStyle(
+              color: context.cine.gold,
               fontWeight: FontWeight.w800,
               fontSize: 12,
             ),

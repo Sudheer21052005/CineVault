@@ -1,12 +1,36 @@
 import 'package:hive/hive.dart';
 
-enum WatchStatus { planToWatch, watching, watched }
+enum WatchStatus {
+  unmarked('unmarked'),
+  wantToWatch('planToWatch'),
+  watched('watched', countsAsWatched: true),
+  likedIt('likedIt', countsAsWatched: true),
+  lovedIt('lovedIt', countsAsWatched: true);
+
+  const WatchStatus(this.storageKey, {this.countsAsWatched = false});
+
+  // Stable across Hive and v1 backups, independent of UI labels.
+  final String storageKey;
+  final bool countsAsWatched;
+
+  /// Suggest today only on entry into a watched state. Changing a reaction
+  /// preserves both historical dates and dates the user explicitly cleared.
+  DateTime? watchedDateFrom(WatchStatus previous, DateTime? date) =>
+      date ??
+      (countsAsWatched && !previous.countsAsWatched ? DateTime.now() : null);
+
+  static WatchStatus? tryParse(Object? value) {
+    // An unfinished title is still saved. Episode marks live separately.
+    if (value == 'watching' || value == 'currentlyWatching') return wantToWatch;
+    for (final status in values) {
+      if (value == status.storageKey || value == status.name) return status;
+    }
+    return null;
+  }
+}
 
 WatchStatus watchStatusFromString(String value) =>
-    WatchStatus.values.firstWhere(
-      (status) => status.name == value,
-      orElse: () => WatchStatus.planToWatch,
-    );
+    WatchStatus.tryParse(value) ?? WatchStatus.wantToWatch;
 
 class WatchlistItem {
   WatchlistItem({
@@ -15,15 +39,19 @@ class WatchlistItem {
     required this.title,
     this.posterPath,
     this.rating = 0,
-    this.status = WatchStatus.planToWatch,
+    this.status = WatchStatus.wantToWatch,
     this.userRating,
     this.notes = '',
     this.review = '',
     List<String> genres = const [],
+    List<int> genreIds = const [],
+    this.releaseYear,
+    this.originalLanguage,
     this.dateWatched,
     DateTime? addedAt,
   }) : addedAt = addedAt ?? DateTime.now(),
-       genres = List.unmodifiable(genres);
+       genres = List.unmodifiable(genres),
+       genreIds = List.unmodifiable(genreIds);
 
   final int id;
   final String type;
@@ -35,6 +63,9 @@ class WatchlistItem {
   final String notes;
   final String review;
   final List<String> genres;
+  final List<int> genreIds;
+  final int? releaseYear;
+  final String? originalLanguage;
   final DateTime? dateWatched;
   final DateTime addedAt;
 
@@ -70,6 +101,10 @@ class WatchlistItemAdapter extends TypeAdapter<WatchlistItem> {
         dateWatched = DateTime.fromMillisecondsSinceEpoch(watchedAt);
       }
     }
+    // Older positional records end after the watched date or earlier.
+    final year = reader.availableBytes > 0 ? reader.read() : null;
+    final language = reader.availableBytes > 0 ? reader.read() : null;
+    final ids = reader.availableBytes > 0 ? reader.read() : null;
     return WatchlistItem(
       id: id,
       type: type,
@@ -82,6 +117,9 @@ class WatchlistItemAdapter extends TypeAdapter<WatchlistItem> {
       addedAt: DateTime.fromMillisecondsSinceEpoch(addedAt),
       review: review,
       genres: genres,
+      genreIds: ids is List ? ids.whereType<int>().toList() : const [],
+      releaseYear: year is int ? year : null,
+      originalLanguage: language is String ? language : null,
       dateWatched: dateWatched,
     );
   }
@@ -94,12 +132,15 @@ class WatchlistItemAdapter extends TypeAdapter<WatchlistItem> {
       ..writeString(item.title)
       ..writeString(item.posterPath ?? '')
       ..writeDouble(item.rating)
-      ..writeString(item.status.name)
+      ..writeString(item.status.storageKey)
       ..write(item.userRating)
       ..writeString(item.notes)
       ..writeInt(item.addedAt.millisecondsSinceEpoch)
       ..writeString(item.review)
       ..write(item.genres)
-      ..write(item.dateWatched?.millisecondsSinceEpoch);
+      ..write(item.dateWatched?.millisecondsSinceEpoch)
+      ..write(item.releaseYear)
+      ..write(item.originalLanguage)
+      ..write(item.genreIds);
   }
 }

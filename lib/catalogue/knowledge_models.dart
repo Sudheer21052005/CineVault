@@ -186,18 +186,32 @@ List<PersonCredit>? readCredits(
 
 typedef FilmCredit = ({Media title, List<CreditRole> roles});
 
+bool upcomingWork(Media title, DateTime now) {
+  final date = title.releaseDate;
+  if (date != null) return date.isAfter(DateTime(now.year, now.month, now.day));
+  return title.releaseStatus == 'Planned' ||
+      title.releaseStatus == 'In Production' ||
+      title.releaseStatus == 'Post Production';
+}
+
 List<FilmCredit> rankKnownFor(
   List<FilmCredit> credits, {
   String? department,
   Set<EntityRef> featured = const {},
+  DateTime? today,
 }) {
-  double relevance(FilmCredit credit) =>
-      _strongestContribution(credit, department, knownFor: true) +
-      _titleAttention(credit.title) +
-      (featured.contains(credit.title.ref) ? 20 : 0);
-
+  final now = today ?? DateTime.now();
   final scored = [
-    for (final credit in credits) (credit: credit, score: relevance(credit)),
+    for (final credit in credits)
+      if (!upcomingWork(credit.title, now))
+        (
+          credit: credit,
+          score: _recognition(
+            credit,
+            department,
+            featured.contains(credit.title.ref),
+          ),
+        ),
   ];
   scored.sort((a, b) {
     final comparison = b.score.compareTo(a.score);
@@ -208,25 +222,76 @@ List<FilmCredit> rankKnownFor(
   return [for (final row in scored) row.credit];
 }
 
-final _knownForIncidental = RegExp(
-  r'\b(self|uncredited|archive footage)\b',
+final _appearance = RegExp(
+  r'\b(self|himself|herself|themselves|interviewee|interview|archive (?:footage|audio|material)|archival footage|uncredited|cameo|special guest|guest star|extra)\b|^guest$',
   caseSensitive: false,
 );
+
+// Shelf scoring is deliberately independent of FilmographyFilter. A single
+// strongest role wins; multiple jobs never multiply a production's recognition.
+double _recognition(FilmCredit credit, String? department, bool featured) {
+  final title = credit.title;
+  final votes = math.max(0, title.voteCount);
+  // Reward sustained recognition without letting a short-lived popularity
+  // spike or one perfect vote displace a prominent, well-established role.
+  final audience =
+      math.min(36.0, math.log(1 + votes) * 3.45) +
+      (title.rating - 5).clamp(-3, 5) * 2.8 * votes / (votes + 250) +
+      math.min(2.0, math.log(1 + math.max(0, title.popularity)) * .35);
+  final talk = title.genreIds.contains(10767) || title.genreIds.contains(10763);
+  double best = -100;
+  for (final role in credit.roles) {
+    final job = role.role.toLowerCase();
+    final episodes = math.max(0, role.episodes ?? 0);
+    final order = role.billing;
+    final incidental = role.cast && (_appearance.hasMatch(job) || talk);
+    final minor =
+        role.cast &&
+        ((order != null && order >= 15) || (!title.isMovie && episodes == 1));
+    final (weight, discipline) = role.cast
+        ? (order == null || order < 0 ? 16.0 : 34.0 / (1 + order / 5), 'acting')
+        : switch (job) {
+            'director' => (37.0, 'directing'),
+            'creator' || 'series creator' => (37.0, 'writing'),
+            'writer' || 'screenplay' || 'teleplay' => (33.0, 'writing'),
+            'story' || 'author' || 'novel' => (23.0, 'writing'),
+            'original music composer' => (32.0, 'sound'),
+            'director of photography' => (32.0, 'camera'),
+            'editor' => (31.0, 'editing'),
+            'producer' => (24.0, 'production'),
+            'executive producer' => (17.0, 'production'),
+            _ => (10.0, role.department?.toLowerCase()),
+          };
+    final aligned =
+        department != null && department.toLowerCase() == discipline;
+    final recurring = title.isMovie || incidental || episodes < 2
+        ? 0.0
+        : math.min(18.0, math.log(episodes) * 5);
+    final importance =
+        weight +
+        (aligned ? 16 : 0) +
+        recurring -
+        (minor ? 15 : 0) -
+        (!title.isMovie && episodes == 1 ? 8 : 0);
+    final score = incidental
+        ? audience * .25 - 50
+        : importance +
+              audience * (minor ? .48 : 1) +
+              (featured ? (minor ? 6 : 19) : 0);
+    best = math.max(best, score);
+  }
+  return best;
+}
+
 final _incidentalCredit = RegExp(
   r'^(self|himself|herself|themselves|guest|special guest|talk show guest|host)(?:$|[\s(/–-])|\b(uncredited|archive footage)\b',
   caseSensitive: false,
 );
 
-double _roleContribution(
-  Media title,
-  CreditRole role,
-  String? department, {
-  bool knownFor = false,
-}) {
+double _roleContribution(Media title, CreditRole role, String? department) {
   final job = role.role.toLowerCase();
   final episodes = math.max(0, role.episodes ?? 0);
-  final incidental = (knownFor ? _knownForIncidental : _incidentalCredit)
-      .hasMatch(job);
+  final incidental = _incidentalCredit.hasMatch(job);
   final talk = title.genreIds.contains(10767) || title.genreIds.contains(10763);
   final aligned =
       department != null &&
@@ -247,7 +312,7 @@ double _roleContribution(
           'editor' => 16.0,
           _ => 6.0,
         };
-  final recurring = title.isMovie || (!knownFor && (incidental || talk))
+  final recurring = title.isMovie || incidental || talk
       ? 0.0
       : math.min(31.0, math.log(episodes + 1) * 8);
   return prominence +
@@ -257,18 +322,6 @@ double _roleContribution(
       (talk ? 24 : 0) -
       (!title.isMovie && episodes == 1 ? 8 : 0);
 }
-
-double _strongestContribution(
-  FilmCredit credit,
-  String? department, {
-  bool knownFor = false,
-}) => credit.roles.fold(
-  double.negativeInfinity,
-  (best, role) => math.max(
-    best,
-    _roleContribution(credit.title, role, department, knownFor: knownFor),
-  ),
-);
 
 double _titleAttention(Media title, {bool emphasizePopularity = false}) {
   final votes = math.max(0, title.voteCount);

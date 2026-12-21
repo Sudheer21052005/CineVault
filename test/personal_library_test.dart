@@ -11,11 +11,14 @@ import 'package:cinevault/library/library_repository.dart';
 import 'package:cinevault/library/personal_insights.dart';
 import 'package:cinevault/library/personal_library.dart';
 import 'package:cinevault/library/personal_models.dart';
+import 'package:cinevault/models/media.dart';
 import 'package:cinevault/models/watchlist_item.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+import 'support/memory_library_store.dart';
 
 const film = PersonalTitle(
   TitleRoute((kind: EntityKind.movie, id: 11)),
@@ -49,6 +52,98 @@ class MemoryPersonalStore implements PersonalStore {
 }
 
 void main() {
+  test(
+    'legacy backup restore keeps progress, repeat viewings and private data',
+    () async {
+      final season = SeriesSeason(series, 1, [first]);
+      final personal = PersonalState(
+        diary: {
+          'a': Viewing('a', film, day, rating: 4, review: 'First'),
+          'b': Viewing('b', film, day, notes: 'Again'),
+        },
+        seasons: {season.key: season},
+        marked: {first.key: (episode: first, day: day)},
+        favorites: {series.key: series},
+        lists: {
+          'list': const PersonalCollection('list', 'Keep', 'Notes', [series]),
+        },
+      );
+      final json = {
+        'format': 'cinevault-library',
+        'version': 1,
+        'personal': personal.toJson(),
+        'achievements': ['old'],
+        'watchlist': [
+          for (final (id, type, status) in [
+            (22, 'tv', 'watching'),
+            (11, 'movie', 'watched'),
+            (12, 'movie', 'planToWatch'),
+          ])
+            {
+              'id': id,
+              'type': type,
+              'title': 'Title $id',
+              'status': status,
+              'rating': 4.5,
+              'review': 'Private review',
+              'notes': 'Private notes',
+              'added': day.toIso8601String(),
+            },
+        ],
+      };
+      final backup = LibraryBackup.fromJson(jsonDecode(jsonEncode(json)));
+      final repo = LibraryRepository(MemoryLibraryStore());
+      await repo.initialize();
+      final store = MemoryPersonalStore();
+      final library = PersonalLibrary(store);
+      Future<void> restore() async {
+        await repo.mergeBackup((
+          items: backup.watchlist,
+          achievements: backup.achievements,
+        ));
+        await library.merge(backup.personal);
+      }
+
+      await restore();
+      expect(repo.statusOf(22, 'tv'), WatchStatus.wantToWatch);
+      expect(repo.statusOf(12, 'movie'), WatchStatus.wantToWatch);
+      expect(repo.watchedCount, 1);
+      expect(repo.achievements, contains('old'));
+      await repo.setStatus(
+        const Media(id: 22, type: 'tv', title: 'Series'),
+        WatchStatus.likedIt,
+      );
+      await restore();
+      final saved = repo.find(22, 'tv')!;
+      expect(saved.status, WatchStatus.likedIt);
+      expect(
+        (saved.userRating, saved.review, saved.notes),
+        (4.5, 'Private review', 'Private notes'),
+      );
+      expect(repo.watchedCount, 2);
+      final reopened = PersonalLibrary(store);
+      await reopened.initialize();
+      expect(reopened.state.toJson(), personal.toJson());
+      expect(seasonProgress(reopened.state, day).single.watched, 1);
+      expect(PersonalStats(reopened.state, repo.items).repeats, 1);
+      expect(
+        () => LibraryBackup.fromJson({
+          ...json,
+          'watchlist': [
+            {
+              'id': 1,
+              'type': 'tv',
+              'status': 'corrupt',
+              'title': 'Bad',
+              'added': day.toIso8601String(),
+            },
+          ],
+        }),
+        throwsFormatException,
+      );
+    },
+  );
+
   test(
     'insight projections survive history-only updates and refresh on edits',
     () async {

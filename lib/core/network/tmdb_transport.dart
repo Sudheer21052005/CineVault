@@ -29,7 +29,7 @@ class TmdbException implements Exception {
 
   @override
   String toString() => switch (kind) {
-    TmdbErrorKind.configuration => 'TMDB is unconfigured. Run with --dart-define-from-file=.env for live catalogue access.',
+    TmdbErrorKind.configuration => 'Configure your TMDB API key in My Library or use --dart-define-from-file=.env for development.',
     TmdbErrorKind.unauthorized => 'TMDB rejected the configured credentials.',
     TmdbErrorKind.notFound => 'This title could not be found.',
     TmdbErrorKind.rateLimited => 'TMDB is busy. Please try again shortly.',
@@ -46,6 +46,7 @@ class TmdbTransport {
   TmdbTransport({
     required this._credential,
     required this._performance,
+    this.webEndpoint,
     http.Client? client,
     CatalogueCache? durableCache,
     DateTime Function()? now,
@@ -65,6 +66,12 @@ class TmdbTransport {
 
   final Future<String> Function() _credential;
   final AppPerformance _performance;
+  final Uri? webEndpoint;
+
+  static Uri get catalogueFunction => Uri.https(
+    'cinevault-explore.netlify.app',
+    '/.netlify/functions/tmdb',
+  );
   final http.Client _client;
   final CatalogueCache? _durable;
   final DateTime Function() _now;
@@ -203,14 +210,19 @@ class TmdbTransport {
     int? bytes;
     var outcome = PerfOutcome.failure;
     try {
-      final credential = (await _credential()).trim();
-      if (credential.isEmpty || credential == 'YOUR_TMDB_API_KEY') {
-        throw const TmdbException(TmdbErrorKind.configuration);
+      final Uri uri;
+      if (webEndpoint case final endpoint?) {
+        uri = endpoint.replace(queryParameters: {...parameters, 'path': path});
+      } else {
+        final credential = (await _credential()).trim();
+        if (credential.isEmpty || credential == 'YOUR_TMDB_API_KEY') {
+          throw const TmdbException(TmdbErrorKind.configuration);
+        }
+        uri = Uri.https('api.themoviedb.org', '/3$path', {
+          ...parameters,
+          'api_key': credential,
+        });
       }
-      final uri = Uri.https('api.themoviedb.org', '/3$path', {
-        ...parameters,
-        'api_key': credential,
-      });
       for (;;) {
         final remaining = requestBudget - watch.elapsed;
         final cooldown = _cooldownUntil?.difference(_now()) ?? Duration.zero;
@@ -242,7 +254,15 @@ class TmdbTransport {
             bytes = response.bodyBytes.length;
             try {
               final body = utf8.decode(response.bodyBytes);
-              final data = jsonDecode(body);
+              final decoded = jsonDecode(body);
+              // TMDB's two configuration dictionaries return top-level arrays.
+              // Normalize once so memory and disk use the same response shape.
+              final data =
+                  decoded is List &&
+                      (path == '/configuration/languages' ||
+                          path == '/configuration/countries')
+                  ? <String, dynamic>{'results': decoded}
+                  : decoded;
               if (data is! Map<String, dynamic>) throw const FormatException();
               final frozen = Map<String, dynamic>.unmodifiable(data);
               final now = _now();
@@ -252,7 +272,9 @@ class TmdbTransport {
                 unawaited(
                   disk
                       .write(key, (
-                        json: body,
+                        json: identical(decoded, data)
+                            ? body
+                            : jsonEncode(data),
                         bytes: bytes,
                         expires: expires,
                       ), now)

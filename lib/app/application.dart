@@ -13,10 +13,14 @@ import '../models/media.dart';
 import '../library/personal_library.dart';
 import '../library/personal_insights.dart';
 import '../providers/watchlist_provider.dart';
+import '../providers/appearance.dart';
+import '../providers/browsing_preferences.dart';
 import '../ui/about.dart';
+import '../ui/advanced_discover.dart';
 import '../ui/entities.dart';
 import '../ui/episodes.dart';
 import '../ui/personal_page.dart';
+import '../ui/people_explorer.dart';
 import '../ui/graph_widgets.dart' show entityLabel;
 import 'browser_back_stub.dart'
     if (dart.library.js_interop) 'browser_back_web.dart';
@@ -31,6 +35,7 @@ class CineVaultApp extends StatefulWidget {
     required this.performance,
     required this.startupWatch,
     this.personal,
+    this.initializeHive,
     super.key,
   });
 
@@ -39,12 +44,16 @@ class CineVaultApp extends StatefulWidget {
   final AppPerformance performance;
   final Stopwatch startupWatch;
   final PersonalLibrary? personal;
+  final Future<void> Function()? initializeHive;
 
   @override
   State<CineVaultApp> createState() => _CineVaultAppState();
 }
 
 class _CineVaultAppState extends State<CineVaultApp> {
+  final _backDispatcher = RootBackButtonDispatcher();
+  final _light = cineTheme(Brightness.light);
+  final _dark = cineTheme();
   late final _initialUri =
       Uri.tryParse(
         WidgetsBinding.instance.platformDispatcher.defaultRouteName,
@@ -82,28 +91,45 @@ class _CineVaultAppState extends State<CineVaultApp> {
   @override
   Widget build(BuildContext context) => MultiProvider(
     providers: [
+      ChangeNotifierProvider(
+        create: (_) =>
+            AppearanceController(initializeHive: widget.initializeHive),
+      ),
       Provider.value(value: widget.catalogue),
       Provider.value(value: widget.performance),
       ChangeNotifierProvider(
         create: (_) => ArtworkPolicy(widget.catalogue.transport),
       ),
       ChangeNotifierProvider.value(value: widget.watchlist),
+      ChangeNotifierProvider(
+        create: (_) =>
+            BrowsingPreferences(initializeHive: widget.initializeHive),
+      ),
       if (widget.personal != null)
         ChangeNotifierProvider.value(value: widget.personal!),
       Provider(
         create: (_) => PersonalInsights(PersonalDiscovery(widget.catalogue)),
       ),
     ],
-    child: MaterialApp.router(
-      debugShowCheckedModeBanner: false,
-      title: 'CineVault',
-      theme: cineTheme(),
-      builder: (_, child) =>
-          _ShellOverlay(child: child ?? const SizedBox.shrink()),
-      routeInformationParser: const _CineParser(),
-      routeInformationProvider: _provider,
-      routerDelegate: _delegate,
-      backButtonDispatcher: RootBackButtonDispatcher(),
+    child: Selector<AppearanceController, ThemeMode>(
+      selector: (_, appearance) => appearance.mode,
+      builder: (context, mode, _) => MaterialApp.router(
+        debugShowCheckedModeBanner: false,
+        title: 'CineVault',
+        theme: _light,
+        darkTheme: _dark,
+        themeMode: mode,
+        themeAnimationDuration:
+            MediaQuery.maybeDisableAnimationsOf(context) == true
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        builder: (_, child) =>
+            _ShellOverlay(child: child ?? const SizedBox.shrink()),
+        routeInformationParser: const _CineParser(),
+        routeInformationProvider: _provider,
+        routerDelegate: _delegate,
+        backButtonDispatcher: _backDispatcher,
+      ),
     ),
   );
 }
@@ -253,7 +279,15 @@ class _CineRouter extends RouterDelegate<_Location>
       : [
           _Entry(
             ++_serial,
-            TabRoute(route is PersonalRoute ? AppTab.watchlist : AppTab.home),
+            TabRoute(
+              route is PersonalRoute
+                  ? AppTab.watchlist
+                  : route is AdvancedRoute ||
+                        route is FeedRoute ||
+                        route is PeopleRoute
+                  ? AppTab.discover
+                  : AppTab.home,
+            ),
           ),
           _Entry(++_serial, route, direct: true),
         ];
@@ -428,7 +462,8 @@ class _CineRouter extends RouterDelegate<_Location>
     final active = _active;
     final previous = active.stack.last;
     if (previous.route.uri == route.uri ||
-        previous.route.uri.path != route.uri.path) {
+        (previous.route.uri.path != route.uri.path &&
+            !(previous.route is AdvancedRoute && route is AdvancedRoute))) {
       return;
     }
     Router.neglect(
@@ -537,6 +572,7 @@ class _CineRouter extends RouterDelegate<_Location>
                     switch (current.route) {
                       final TitleRoute route => entityLabel(route.ref.kind),
                       FilmographyRoute() => 'Filmography',
+                      PeopleRoute() => 'People',
                       final SeasonRoute route =>
                         route.ref.seasonNumber == 0
                             ? 'Specials'
@@ -544,6 +580,7 @@ class _CineRouter extends RouterDelegate<_Location>
                       final EpisodeRoute route =>
                         'Episode ${route.ref.episodeNumber}',
                       GenreRoute() => 'Genre',
+                      final AdvancedRoute route => route.title,
                       final FeedRoute route => route.feed.label,
                       _ => null,
                     },
@@ -605,7 +642,11 @@ class _CineRouter extends RouterDelegate<_Location>
         for (final (index, entry) in stack.indexed.skip(1))
           MaterialPage<void>(
             key: ValueKey(entry.id),
-            maintainState: active && index >= stack.length - 5,
+            maintainState:
+                entry.route is AdvancedRoute ||
+                entry.route is PeopleRoute ||
+                entry.route is FeedRoute ||
+                (active && index >= stack.length - 5),
             child: PageStorage(
               bucket: entry.bucket,
               child: ScrollWatch(
@@ -627,45 +668,53 @@ class _CineRouter extends RouterDelegate<_Location>
     );
   }
 
-  Widget _buildPage(BuildContext context, _Entry entry) =>
-      switch (entry.route) {
-        final TitleRoute route
-            when route.ref.kind == EntityKind.movie ||
-                route.ref.kind == EntityKind.tv =>
-          MediaDetailsPage(
-            ref: route.ref,
-            summary: entry.summary,
-            heroTag: entry.heroTag,
-          ),
-        final FeedRoute route => DiscoveryPage(
-          title: entry.label ?? route.feed.label,
-          loader: context.read<CatalogueRepository>().feedLoader(route.feed),
-        ),
-        final TitleRoute route when route.ref.kind == EntityKind.person =>
-          PersonPage(
-            ref: route.ref,
-            heroTag: entry.heroTag,
-            portrait: entry.artwork,
-            previewName: entry.label,
-          ),
-        final TitleRoute route => CatalogueEntityPage(ref: route.ref),
-        final FilmographyRoute route => FilmographyPage(route: route),
-        final SeasonRoute route => SeasonPage(ref: route.ref),
-        final EpisodeRoute route => EpisodePage(ref: route.ref),
-        final GenreRoute route => GenrePage(ref: route.ref),
-        final PersonalRoute route => PersonalPage(view: route.view),
-        _ => Scaffold(
-          appBar: AppBar(
-            title: const Text('Explore'),
-            leading: BackButton(onPressed: () => _back(context)),
-          ),
-          body: const Center(
-            child: MessageState(
-              message: 'This destination is not available yet.',
-            ),
-          ),
-        ),
-      };
+  Widget _buildPage(
+    BuildContext context,
+    _Entry entry,
+  ) => switch (entry.route) {
+    final TitleRoute route
+        when route.ref.kind == EntityKind.movie ||
+            route.ref.kind == EntityKind.tv =>
+      MediaDetailsPage(
+        ref: route.ref,
+        summary: entry.summary,
+        heroTag: entry.heroTag,
+      ),
+    final AdvancedRoute route => AdvancedDiscoverPage(route: route),
+    final PeopleRoute route => PeopleExplorer(route: route),
+    final FeedRoute route => DiscoveryPage(
+      title: entry.label ?? route.feed.label,
+      feed: route.feed,
+      subtitle: switch (route.feed) {
+        CatalogueFeed.recent => 'Popular movies released in the last 90 days.',
+        CatalogueFeed.nowPlaying => 'Films in theatrical release.',
+        _ => null,
+      },
+      loader: context.read<CatalogueRepository>().feedLoader(route.feed),
+    ),
+    final TitleRoute route when route.ref.kind == EntityKind.person =>
+      PersonPage(
+        ref: route.ref,
+        heroTag: entry.heroTag,
+        portrait: entry.artwork,
+        previewName: entry.label,
+      ),
+    final TitleRoute route => CatalogueEntityPage(ref: route.ref),
+    final FilmographyRoute route => FilmographyPage(route: route),
+    final SeasonRoute route => SeasonPage(ref: route.ref),
+    final EpisodeRoute route => EpisodePage(ref: route.ref),
+    final GenreRoute route => GenrePage(ref: route.ref),
+    final PersonalRoute route => PersonalPage(view: route.view),
+    _ => Scaffold(
+      appBar: AppBar(
+        title: const Text('Explore'),
+        leading: BackButton(onPressed: () => _back(context)),
+      ),
+      body: const Center(
+        child: MessageState(message: 'This destination is not available yet.'),
+      ),
+    ),
+  };
 
   @override
   void dispose() {

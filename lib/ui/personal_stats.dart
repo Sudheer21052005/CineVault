@@ -49,22 +49,32 @@ class PersonalStatsPanels extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const GraphHeading('Personal viewing statistics'),
+        Padding(
+          padding: EdgeInsets.only(bottom: 14),
+          child: Text(
+            'Viewing records include repeat viewings and individual episodes. These do not increase the unique title count.',
+            style: TextStyle(color: context.cine.muted),
+          ),
+        ),
         GraphPanel(
           child: Wrap(
             spacing: 28,
             runSpacing: 12,
             children: [
               _total(
+                context,
                 'Viewing time',
                 '${stats.minutes ~/ 60}h ${stats.minutes % 60}m',
                 '${stats.withRuntime} with runtimes',
               ),
               _total(
+                context,
                 'Diary entries',
                 '${stats.diary}',
                 '${stats.repeats} repeat viewings',
               ),
               _total(
+                context,
                 'Episodes watched',
                 '${stats.episodes}',
                 '$total total viewing records',
@@ -168,14 +178,15 @@ class PersonalStatsPanels extends StatelessWidget {
     );
   }
 
-  Widget _total(String label, String value, String sub) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label, style: cineLabel()),
-      Text(value, style: cineDisplay(30)),
-      Text(sub),
-    ],
-  );
+  Widget _total(BuildContext context, String label, String value, String sub) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: cineLabel(context)),
+          Text(value, style: cineDisplay(context, 30)),
+          Text(sub),
+        ],
+      );
 
   Widget _counts(Map<String, int> map, [Widget Function(String, int)? tile]) {
     if (map.isEmpty) {

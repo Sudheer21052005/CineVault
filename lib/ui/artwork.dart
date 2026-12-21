@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 import '../catalogue/artwork_policy.dart';
 import '../core/material.dart';
 import '../core/performance.dart';
+import 'artwork_palette.dart';
+import 'artwork_theme.dart';
 import 'design_system.dart';
 
 Widget sharedArt(BuildContext context, String? tag, Widget child) {
@@ -27,7 +29,7 @@ class CineArt extends StatelessWidget {
     this.alignment = Alignment.center,
     this.fit = BoxFit.cover,
     this.onReady,
-    this.onPalette,
+    this.samplePalette = false,
     super.key,
   });
 
@@ -36,12 +38,12 @@ class CineArt extends StatelessWidget {
   final Alignment alignment;
   final BoxFit fit;
   final VoidCallback? onReady;
-  final ValueChanged<Color>? onPalette;
+  final bool samplePalette;
 
   @override
   Widget build(BuildContext context) {
     final path = this.path;
-    if (path == null || path.isEmpty) return _fallback;
+    if (path == null || path.isEmpty) return _fallback(context);
     context.read<ArtworkPolicy>().loadConfiguration();
     return LayoutBuilder(
       builder: (context, box) {
@@ -57,17 +59,22 @@ class CineArt extends StatelessWidget {
           alignment: alignment,
           fit: fit,
           onReady: onReady,
-          onPalette: onPalette,
+          path: path,
+          samplePalette: samplePalette,
         );
       },
     );
   }
 
-  static const _fallback = ColoredBox(
-    color: elevated,
+  static Widget _fallback(BuildContext context) => ColoredBox(
+    color: context.cine.elevated,
     child: Center(
       child: ExcludeSemantics(
-        child: Icon(Icons.movie_creation_outlined, color: muted, size: 26),
+        child: Icon(
+          Icons.movie_creation_outlined,
+          color: context.cine.muted,
+          size: 26,
+        ),
       ),
     ),
   );
@@ -80,16 +87,18 @@ class _ProgressiveArt extends StatefulWidget {
     required this.alignment,
     required this.fit,
     required this.onReady,
-    required this.onPalette,
+    required this.path,
+    required this.samplePalette,
     super.key,
   });
 
+  final String path;
   final ImageProvider<Object> provider;
   final ArtworkKind kind;
   final Alignment alignment;
   final BoxFit fit;
   final VoidCallback? onReady;
-  final ValueChanged<Color>? onPalette;
+  final bool samplePalette;
 
   @override
   State<_ProgressiveArt> createState() => _ProgressiveArtState();
@@ -101,7 +110,6 @@ class _ProgressiveArtState extends State<_ProgressiveArt> {
   ImageStream? _paletteStream;
   ImageStreamListener? _paletteListener;
   bool _sampling = false;
-  static final _palettes = <ImageProvider<Object>, Color>{};
 
   @override
   void initState() {
@@ -114,11 +122,11 @@ class _ProgressiveArtState extends State<_ProgressiveArt> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (widget.onPalette == null || _sampling) return;
+    if (!widget.samplePalette || _sampling) return;
     _sampling = true;
-    if (_palettes[widget.provider] case final color?) {
+    if (ArtworkTheme.cache[widget.path] case final color?) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.onPalette?.call(color);
+        if (mounted) ArtworkTheme.publish(context, widget.path, color);
       });
       return;
     }
@@ -141,14 +149,14 @@ class _ProgressiveArtState extends State<_ProgressiveArt> {
   }
 
   Future<void> _readPalette(ImageInfo info) async {
-    const size = 20;
+    const size = 40;
     try {
       final source = info.image;
       final recorder = ui.PictureRecorder();
       ui.Canvas(recorder).drawImageRect(
         source,
         Rect.fromLTWH(0, 0, source.width.toDouble(), source.height.toDouble()),
-        const Rect.fromLTWH(0, 0, 20, 20),
+        Rect.fromLTWH(0, 0, size.toDouble(), size.toDouble()),
         ui.Paint()..filterQuality = FilterQuality.medium,
       );
       final picture = recorder.endRecording();
@@ -165,31 +173,16 @@ class _ProgressiveArtState extends State<_ProgressiveArt> {
         small.dispose();
       }
       if (bytes == null || !mounted) return;
-      final scores = List<double>.filled(12, 0);
-      final data = bytes.buffer.asUint8List(
-        bytes.offsetInBytes,
-        bytes.lengthInBytes,
+      final palette = ArtworkPalette.extract(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
       );
-      for (var i = 0; i < data.length; i += 4) {
-        if (data[i + 3] < 160) continue;
-        final hsl = HSLColor.fromColor(
-          Color.fromARGB(255, data[i], data[i + 1], data[i + 2]),
+      if (palette != null) {
+        ArtworkTheme.publish(
+          context,
+          widget.path,
+          ArtworkTheme.cache.remember(widget.path, palette),
         );
-        if (hsl.saturation < .2 || hsl.lightness < .10 || hsl.lightness > .88) {
-          continue;
-        }
-        scores[(hsl.hue / 30).floor().clamp(0, 11)] +=
-            hsl.saturation * (.25 + hsl.lightness);
       }
-      var winner = 0;
-      for (var i = 1; i < scores.length; i++) {
-        if (scores[i] > scores[winner]) winner = i;
-      }
-      if (scores[winner] < 2) return;
-      final color = HSLColor.fromAHSL(1, winner * 30 + 15, .57, .48).toColor();
-      if (_palettes.length >= 32) _palettes.remove(_palettes.keys.first);
-      _palettes[widget.provider] = color;
-      widget.onPalette?.call(color);
     } catch (_) {
       // Keep the default tone if a renderer cannot read an image's pixels.
     } finally {
@@ -211,7 +204,7 @@ class _ProgressiveArtState extends State<_ProgressiveArt> {
     gaplessPlayback: true,
     filterQuality: FilterQuality.low,
     excludeFromSemantics: true,
-    errorBuilder: (_, _, _) => CineArt._fallback,
+    errorBuilder: (_, _, _) => CineArt._fallback(context),
     frameBuilder: (context, child, frame, synchronous) {
       if (frame != null && !_seen) {
         _seen = true;

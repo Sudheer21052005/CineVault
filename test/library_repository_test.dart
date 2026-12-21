@@ -14,6 +14,81 @@ void main() {
   const movie = Media(id: 42, type: 'movie', title: 'Fixture title');
   const show = Media(id: 42, type: 'tv', title: 'Fixture series');
 
+  test(
+    'legacy Hive statuses migrate on read and survive edits and restart',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('cinevault-status-');
+      addTearDown(() async {
+        await Hive.close();
+        Hive.resetAdapters();
+        await temp.delete(recursive: true);
+      });
+      Hive.init(temp.path);
+      Hive.registerAdapter(
+        _LegacyAdapter(statuses: {'tv': 'watching', 'movie': 'planToWatch'}),
+      );
+      final box = await Hive.openBox<WatchlistItem>(
+        HiveLibraryStore.watchlistBox,
+      );
+      final day = DateTime(2025, 4, 10);
+      for (final media in [movie, show]) {
+        await box.put(
+          media.key,
+          WatchlistItem(
+            id: media.id,
+            type: media.type,
+            title: media.title,
+            addedAt: day,
+            dateWatched: day,
+            userRating: 4.5,
+            notes: 'Note',
+            review: 'Review',
+            genres: ['Drama'],
+          ),
+        );
+      }
+      await Hive.close();
+      Hive.resetAdapters();
+      Future<LibraryRepository> open() async {
+        final repo = LibraryRepository(
+          HiveLibraryStore(initializeHive: () async {}),
+        );
+        await repo.initialize();
+        return repo;
+      }
+
+      final migrated = await open();
+      expect(
+        migrated.items.map((item) => item.status),
+        everyElement(WatchStatus.wantToWatch),
+      );
+      expect(migrated.watchedCount, 0);
+      await migrated.setStatus(show, WatchStatus.lovedIt);
+      await migrated.setStatus(movie, WatchStatus.likedIt);
+      await Hive.close();
+      final reopened = await open();
+      expect(reopened.watchedCount, 2);
+      expect(reopened.statusOf(movie.id, movie.type), WatchStatus.likedIt);
+      expect(reopened.statusOf(show.id, show.type), WatchStatus.lovedIt);
+      expect(
+        reopened.achievements,
+        containsAll(['first-watch', 'tv-completion']),
+      );
+      await reopened.setStatus(show, WatchStatus.unmarked);
+      await Hive.close();
+      final restored = await open();
+      final item = restored.find(show.id, show.type)!;
+      expect(item.status, WatchStatus.unmarked);
+      expect(restored.watchedCount, 1);
+      expect((item.addedAt, item.dateWatched), (day, day));
+      expect(
+        (item.userRating, item.notes, item.review),
+        (4.5, 'Note', 'Review'),
+      );
+      expect(item.genres, ['Drama']);
+    },
+  );
+
   test('reads positional Hive records of each historic length and writes current data', () async {
     final temp = await Directory.systemTemp.createTemp('cinevault-hive-');
     addTearDown(() async {
@@ -207,6 +282,9 @@ LibraryEdit _edit(
 
 /// Writes the original prefix and the append-only formats deployed since.
 class _LegacyAdapter extends TypeAdapter<WatchlistItem> {
+  _LegacyAdapter({this.statuses = const {}});
+  final Map<String, String> statuses;
+
   @override
   final typeId = 1;
 
@@ -222,7 +300,7 @@ class _LegacyAdapter extends TypeAdapter<WatchlistItem> {
       ..writeString(item.title)
       ..writeString('')
       ..writeDouble(item.rating)
-      ..writeString(item.status.name)
+      ..writeString(statuses[item.type] ?? item.status.name)
       ..write(item.userRating)
       ..writeString(item.notes)
       ..writeInt(item.addedAt.millisecondsSinceEpoch);

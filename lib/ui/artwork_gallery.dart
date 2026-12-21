@@ -99,8 +99,11 @@ class _ArtworkGroup extends StatelessWidget {
                 spacing: 12,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(label, style: cineDisplay(23)),
-                  Text('${images.length}', style: cineLabel(color: muted)),
+                  Text(label, style: cineDisplay(context, 23)),
+                  Text(
+                    '${images.length}',
+                    style: cineLabel(context, color: context.cine.muted),
+                  ),
                   if (images.length > columns * 2)
                     TextButton.icon(
                       onPressed: () => _openArtwork(
@@ -180,11 +183,11 @@ class _ArtworkTile extends StatelessWidget {
     excludeSemantics: true,
     onTap: open,
     child: Material(
-      color: surface,
+      color: context.cine.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: selected ? blue : outline,
+          color: selected ? context.cine.accent : context.cine.outline,
           width: selected ? 2 : 1,
         ),
       ),
@@ -214,7 +217,7 @@ void _openArtwork(
   final duration = cineMotion(context, 220);
   showGeneralDialog<void>(
     context: context,
-    barrierColor: const Color(0xFF080B11),
+    barrierColor: context.cine.viewer,
     transitionDuration: duration,
     transitionBuilder: (_, animation, _, child) =>
         FadeTransition(opacity: animation, child: child),
@@ -383,7 +386,7 @@ class _ArtworkViewerState extends State<_ArtworkViewer> {
       child: Focus(
         autofocus: true,
         child: Material(
-          color: const Color(0xFF080B11),
+          color: context.cine.viewer,
           child: SafeArea(
             child: Column(
               children: [
@@ -398,7 +401,7 @@ class _ArtworkViewerState extends State<_ArtworkViewer> {
                           children: [
                             Text(
                               widget.title,
-                              style: cineDisplay(compact ? 19 : 25),
+                              style: cineDisplay(context, compact ? 19 : 25),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -408,7 +411,10 @@ class _ArtworkViewerState extends State<_ArtworkViewer> {
                                 _grid
                                     ? '${widget.images.length} · ${widget.label}'
                                     : '${_index + 1} of ${widget.images.length} · ${widget.label}',
-                                style: cineLabel(color: muted),
+                                style: cineLabel(
+                                  context,
+                                  color: context.cine.muted,
+                                ),
                               ),
                             ),
                           ],

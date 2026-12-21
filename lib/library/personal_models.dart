@@ -34,7 +34,7 @@ class PersonalTitle {
     minutes: media.runtime,
     genres: media.genres,
     genreIds: media.genreIds,
-    language: text(data?['original_language']),
+    language: text(data?['original_language']) ?? media.originalLanguage,
     countries: [
       ...names(data?['production_countries'], 'name'),
       if (objects(data?['production_countries']).isEmpty)
@@ -48,6 +48,8 @@ class PersonalTitle {
     item.title,
     image: item.posterPath,
     genres: item.genres,
+    genreIds: item.genreIds,
+    language: item.originalLanguage,
   );
 
   factory PersonalTitle.episode(EpisodeRef ref, Json data) => PersonalTitle(
@@ -377,11 +379,14 @@ class LibraryBackup {
           'title': item.title,
           'poster': item.posterPath,
           'score': item.rating,
-          'status': item.status.name,
+          'status': item.status.storageKey,
           'rating': item.userRating,
           'notes': item.notes,
           'review': item.review,
           'genres': item.genres,
+          'genreIds': item.genreIds,
+          'releaseYear': item.releaseYear,
+          'originalLanguage': item.originalLanguage,
           'added': item.addedAt.toIso8601String(),
           'watched': item.dateWatched?.toIso8601String(),
         },
@@ -408,9 +413,7 @@ class LibraryBackup {
   static WatchlistItem _watchlistItem(Json json) {
     final id = integer(json['id']);
     final type = MediaKind.parse(text(json['type']));
-    final status = WatchStatus.values
-        .where((value) => value.name == json['status'])
-        .firstOrNull;
+    final status = WatchStatus.tryParse(json['status']);
     if (id == null || id <= 0 || type == null || status == null) {
       throw const FormatException('Invalid watchlist record.');
     }
@@ -425,6 +428,11 @@ class LibraryBackup {
       notes: _optional(json['notes']),
       review: _optional(json['review']),
       genres: strings(json['genres']),
+      genreIds: json['genreIds'] is List
+          ? (json['genreIds'] as List).whereType<int>().toList()
+          : const [],
+      releaseYear: integer(json['releaseYear']),
+      originalLanguage: text(json['originalLanguage']),
       addedAt:
           _date(json['added']) ??
           (throw const FormatException('Missing added date.')),
@@ -453,7 +461,7 @@ class LibraryBackup {
           item.userRating,
           item.notes,
           item.review,
-          item.status.name,
+          item.status.storageKey,
         ],
       for (final event in personal.diary.values)
         [

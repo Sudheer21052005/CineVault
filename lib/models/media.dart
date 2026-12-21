@@ -11,6 +11,7 @@ class Media implements CatalogueItem {
     this.posterPath,
     this.backdropPath,
     this.releaseDate,
+    this.originalLanguage,
     this.rating = 0,
     this.runtime,
     this.seasons,
@@ -32,6 +33,7 @@ class Media implements CatalogueItem {
   final String? posterPath;
   final String? backdropPath;
   final DateTime? releaseDate;
+  final String? originalLanguage;
   final double rating;
   final int? runtime;
   final int? seasons;
@@ -74,6 +76,7 @@ class Media implements CatalogueItem {
       posterPath: _string(json['poster_path']),
       backdropPath: _string(json['backdrop_path']),
       releaseDate: DateTime.tryParse(dateText),
+      originalLanguage: _string(json['original_language']),
       rating: _num(json['vote_average'])?.toDouble() ?? 0,
       runtime: _num(json['runtime'])?.toInt(),
       seasons: _num(json['number_of_seasons'])?.toInt(),
